@@ -307,3 +307,17 @@ F_restriction
 # Reject H0, so clearly the num of bedrooms and beds are really signifcant for the price of an airbnb. If they are eliminated, the RSS is much higher
 # In the t-test, bed alone was not significant, however considering beds with bedrooms, both of them, they are very significant
 
+
+# Test
+reduced_model <- lm(price~. - latitude - longitude - host_is_superhost - host_identity_verified, data= train_data) # we eliminate this variables because 
+#longitude and latitude give the location, but we already have the neighbourhood_group which gives the district which gives the longitude and latitude info.
+# And we eliminate the  host_is_superhost and host_identity_verified variables as we have the review_scores_rating which gives the information about if the host and the apartment are good.
+RSS_complete <- sum((mod$res)^2)
+RSS_reduced <- sum((reduced_model$res)^2)
+q <- 4 # 4 is the number of eliminated variables
+F_model <- ((RSS_reduced - RSS_complete)/q)/(RSS_complete/df)
+F_model # 1.098063
+F_critic <- qf(0.95, df1=q, df2=df)
+F_critic # 2.37253
+# As F_critic is  higher than the F_model we acept H0, this means that we can keep the reduced model, as those 4 variables don't give any significative information.
+
