@@ -142,7 +142,7 @@ beds1_16
 #6. Reviews (convert NA to 'without review')
 df_clean <- df_clean %>%
   mutate(
-    has_reviews = as.integer(number_of_reviews > 0), #more than 1 review -> 0; no reviews -> 0
+    has_reviews = as.integer(number_of_reviews > 0), #more than 1 review -> 1; no reviews -> 0
     first_review = as.Date(first_review), #convert to Date
     last_review  = as.Date(last_review),
     years_since_first_review = as.numeric(as.Date("2026-09-21") - first_review) / 365 #calculates how many years have passed since the first review
@@ -173,6 +173,8 @@ med_bathrooms  <- median(train_data$bathrooms, na.rm = TRUE)
 # Imputate in train_data
 train_data <- train_data %>%
   mutate(
+    bedrooms             = pmin(bedrooms, 10),
+    beds                 = pmin(beds, 16),
     review_scores_rating = if_else(is.na(review_scores_rating), med_rating, review_scores_rating),
     minimum_nights       = if_else(is.na(minimum_nights), med_min_nights, minimum_nights),
     maximum_nights       = if_else(is.na(maximum_nights), med_max_nights, maximum_nights),
@@ -204,10 +206,8 @@ summary(train_data$bathrooms)
 impute_na <- function(data) {
   data %>% mutate(
       reviews_per_month = if_else(is.na(reviews_per_month), 0, reviews_per_month),
-      years_since_first_review = if_else(is.na(years_since_first_review), 0, years_since_first_review),
-      review_scores_rating = if_else(is.na(review_scores_rating), med_rating, review_scores_rating),
-      minimum_nights = if_else(is.na(minimum_nights), med_min_nights, minimum_nights),
-      maximum_nights = if_else(is.na(maximum_nights), med_max_nights, maximum_nights))
+      years_since_first_review = if_else(is.na(years_since_first_review), 0, years_since_first_review)
+  )
 }
 
 train_data <- impute_na(train_data)
@@ -252,7 +252,7 @@ Y <- train_data$price
 X_full <- model.matrix(mod)
 validated_cols <- names(which(!is.na(coef(mod)))) # Eliminates columns that are redundant
 X <- X_full[, validated_cols]
-Y <- model.response(model.frame(mod)) #Same num of rows as X
+Y <- model.response(model.frame(mod)) # Same num of rows as X
 
 N <- nrow(X) # Num of observations
 p <- ncol(X) # Num of parameters (K variables + 1 intercept)
@@ -289,7 +289,7 @@ alpha <- 0.05
 t_crit <- qt(1 - alpha / 2, df = df)
 significatives <- abs(t_values) > t_crit # if true -> reject H0 and so Bj !=0
 # For example, having more accommodates, bedrooms, private bathrooms and number of amenities if significant. The higher is the price per night, but for example having a bathroom shared, the price reduces
-# The number of beds is not significant once it is established the num of accommodates ans bedrooms
+# The number of beds is not significant once it is established the num of accommodates and bedrooms
 # Getting a private room or shared room is significant in the price, but a hotel room not (maybe because there are less observations in the dataset and  so the standard error is high)
 
 # The mayority of neighbourhoods comparing with the base (Arganzuela) are significant. Centro, Salamanca, Chamberí y Retiro are more expensive and Carabanchel, Usera, Puente de Vallecas, Villaverde, Vicálvaro, Latina cheaper.
@@ -325,17 +325,19 @@ gamma <- matrix(c(0, 0), nrow = 2, ncol = 1)
 increase_RSS <- t(gamma - C %*% b) %*% solve(C %*% solve(t(X) %*% X) %*% t(C)) %*% (gamma - C %*% b)
 F_restriction <- (as.numeric(increase_RSS) / nrow(C)) / (RSS / df)
 F_restriction 
-# Reject H0, so clearly the num of bedrooms and beds are really signifcant for the price of an airbnb. If they are eliminated, the RSS is much higher
+# Reject H0, so clearly the num of bedrooms and beds are really significant for the price of an airbnb. If they were eliminated, the RSS would much higher
 # In the t-test, bed alone was not significant, however considering beds with bedrooms, both of them, they are very significant
 
 
 # Test
 reduced_model <- lm(price~. - latitude - longitude - host_is_superhost - host_identity_verified, data= train_data) # we eliminate this variables because 
-#longitude and latitude give the location, but we already have the neighbourhood_group which gives the district which gives the longitude and latitude info.
+# Longitude and latitude give the location, but we already have the neighbourhood_group which gives the district which gives the longitude and latitude info.
 # And we eliminate the  host_is_superhost and host_identity_verified variables as we have the review_scores_rating which gives the information about if the host and the apartment are good.
+
 RSS_complete <- sum((mod$res)^2)
 RSS_reduced <- sum((reduced_model$res)^2)
 q <- 4 # 4 is the number of eliminated variables
+
 F_model <- ((RSS_reduced - RSS_complete)/q)/(RSS_complete/df)
 F_model # 1.098063
 F_critic <- qf(0.95, df1=q, df2=df)
