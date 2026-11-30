@@ -139,21 +139,6 @@ bedrooms0_10
 beds1_16 <- mean(df_clean$beds <= 16, na.rm = TRUE)
 beds1_16
 
-#We limit bedrooms at 10 and beds at 16 to avoid extreme outliers distorting.
-#NA values we have applied imputation of the median
-df_clean <- df_clean %>%
-  mutate(
-    bedrooms = pmin(bedrooms, 10),
-    beds     = pmin(beds, 16),
-    bedrooms = if_else(is.na(bedrooms), median(bedrooms, na.rm = TRUE), bedrooms),
-    beds     = if_else(is.na(beds),     median(beds,     na.rm = TRUE), beds),
-    bathrooms = if_else(is.na(bathrooms), median(bathrooms, na.rm = TRUE), bathrooms)
-  )
-
-summary(df_clean$bedrooms)
-summary(df_clean$beds)
-summary(df_clean$bathrooms)
-
 #6. Reviews (convert NA to 'without review')
 df_clean <- df_clean %>%
   mutate(
@@ -178,6 +163,42 @@ test_data <- df_clean[-index, ]
 med_rating <- median(train_data$review_scores_rating, na.rm = TRUE)
 med_min_nights <- median(train_data$minimum_nights, na.rm = TRUE)
 med_max_nights <- median(train_data$maximum_nights, na.rm = TRUE)
+med_bedrooms   <- median(train_data$bedrooms, na.rm = TRUE)
+med_beds       <- median(train_data$beds, na.rm = TRUE)
+med_bathrooms  <- median(train_data$bathrooms, na.rm = TRUE)
+
+#We limit bedrooms at 10 and beds at 16 to avoid extreme outliers distorting.
+#NA values we have applied imputation of the median
+
+# Imputate in train_data
+train_data <- train_data %>%
+  mutate(
+    review_scores_rating = if_else(is.na(review_scores_rating), med_rating, review_scores_rating),
+    minimum_nights       = if_else(is.na(minimum_nights), med_min_nights, minimum_nights),
+    maximum_nights       = if_else(is.na(maximum_nights), med_max_nights, maximum_nights),
+    bedrooms             = if_else(is.na(bedrooms), med_bedrooms, bedrooms),
+    beds                 = if_else(is.na(beds), med_beds, beds),
+    bathrooms            = if_else(is.na(bathrooms), med_bathrooms, bathrooms)
+  )
+
+# Imputate in test_data
+test_data <- test_data %>%
+  mutate(
+    bedrooms             = pmin(bedrooms, 10),
+    beds                 = pmin(beds, 16),
+    review_scores_rating = if_else(is.na(review_scores_rating), med_rating, review_scores_rating),
+    minimum_nights       = if_else(is.na(minimum_nights), med_min_nights, minimum_nights),
+    maximum_nights       = if_else(is.na(maximum_nights), med_max_nights, maximum_nights),
+    bedrooms             = if_else(is.na(bedrooms), med_bedrooms, bedrooms),
+    beds                 = if_else(is.na(beds), med_beds, beds),
+    bathrooms            = if_else(is.na(bathrooms), med_bathrooms, bathrooms)
+  )
+
+
+summary(train_data$bedrooms)
+summary(train_data$beds)
+summary(train_data$bathrooms)
+
 
 #NA's IMPUTATION
 impute_na <- function(data) {
