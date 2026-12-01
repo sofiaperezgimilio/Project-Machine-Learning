@@ -31,7 +31,9 @@ cols_text_id <- c("id", "host_id", "listing_url", "scrape_id", "last_scraped", "
                   "name", "description", "picture_url", "host_url",
                   "host_profile_id", "host_profile_url", "host_name",
                   "host_about", "host_picture_url", "host_location",
-                  "calendar_last_scraped", "license")
+                  "calendar_last_scraped", "license",
+                  "host_thumbnail_url", "neighborhood_overview", "host_since",
+                  "neighbourhood", "host_neighbourhood")
 
 #Property type. There are lots of categories, so it's useless. We can have similar information with room_type.
 
@@ -116,13 +118,13 @@ df_clean <- df_clean %>%
 #4. Bathrooms ("1 bath", "1.5 baths"...)
 df_clean <- df_clean %>%
   mutate(
-    bath_text = str_to_lower(bathrooms_text), #Shared = shared
-    bath_shared = as.integer(str_detect(bath_text, "shared")), #if contains 'shared' -> 1 if not -> 0
-    bath_num = parse_number(bath_text), #get the number
+    bath_text = str_to_lower(bathrooms_text),
+    bath_shared = as.integer(str_detect(bath_text, "shared")),
+    bath_num = parse_number(bath_text),
     bath_num = if_else(is.na(bath_num) & str_detect(bath_text, "half"),
-                           0.5, bath_num) #'half-bath' does not have a number -> 0.5
+                       0.5, bath_num)
   ) %>%
-  select(-bathrooms_text, -bath_text) %>%
+  select(-any_of(c("bathrooms_text", "bath_text", "bathrooms"))) %>%
   rename(bathrooms = bath_num)
 
 summary(df_clean$bathrooms)
@@ -153,6 +155,19 @@ df_clean <- df_clean %>%
 df_clean$neighbourhood_group_cleansed <- as.factor(df_clean$neighbourhood_group_cleansed)
 df_clean$room_type <- as.factor(df_clean$room_type)
 
+# 8. Spatial Feature Engineering: Distance to Madrid city center (Puerta del Sol)
+sol_lat <- 40.4168
+sol_lon <- -3.7038
+
+df_clean <- df_clean %>%
+  mutate(
+    dlat = (latitude - sol_lat) * pi / 180,
+    dlon = (longitude - sol_lon) * pi / 180,
+    a = sin(dlat / 2)^2 + cos(sol_lat * pi / 180) * cos(latitude * pi / 180) * sin(dlon / 2)^2,
+    dist_center_km = 2 * 6371 * asin(pmin(1, sqrt(a)))
+  ) %>%
+  select(-dlat, -dlon, -a) 
+
 #TRAIN/TEST SPLITTING
 set.seed(123)
 index <- createDataPartition(df_clean$price, p = 0.80, times = 1, list = FALSE)
@@ -160,75 +175,42 @@ index <- createDataPartition(df_clean$price, p = 0.80, times = 1, list = FALSE)
 train_data <- df_clean[index, ]
 test_data <- df_clean[-index, ]
 
-med_rating <- median(train_data$review_scores_rating, na.rm = TRUE)
+# Calculate medians only in train data to evit data leakage
+med_rating     <- median(train_data$review_scores_rating, na.rm = TRUE)
 med_min_nights <- median(train_data$minimum_nights, na.rm = TRUE)
 med_max_nights <- median(train_data$maximum_nights, na.rm = TRUE)
 med_bedrooms   <- median(train_data$bedrooms, na.rm = TRUE)
 med_beds       <- median(train_data$beds, na.rm = TRUE)
 med_bathrooms  <- median(train_data$bathrooms, na.rm = TRUE)
 
-#We limit bedrooms at 10 and beds at 16 to avoid extreme outliers distorting.
-#NA values we have applied imputation of the median
-
-# Imputate in train_data
-train_data <- train_data %>%
-  mutate(
-    bedrooms             = pmin(bedrooms, 10),
-    beds                 = pmin(beds, 16),
-    review_scores_rating = if_else(is.na(review_scores_rating), med_rating, review_scores_rating),
-    minimum_nights       = if_else(is.na(minimum_nights), med_min_nights, minimum_nights),
-    maximum_nights       = if_else(is.na(maximum_nights), med_max_nights, maximum_nights),
-    bedrooms             = if_else(is.na(bedrooms), med_bedrooms, bedrooms),
-    beds                 = if_else(is.na(beds), med_beds, beds),
-    bathrooms            = if_else(is.na(bathrooms), med_bathrooms, bathrooms)
-  )
-
-# Imputate in test_data
-test_data <- test_data %>%
-  mutate(
-    bedrooms             = pmin(bedrooms, 10),
-    beds                 = pmin(beds, 16),
-    review_scores_rating = if_else(is.na(review_scores_rating), med_rating, review_scores_rating),
-    minimum_nights       = if_else(is.na(minimum_nights), med_min_nights, minimum_nights),
-    maximum_nights       = if_else(is.na(maximum_nights), med_max_nights, maximum_nights),
-    bedrooms             = if_else(is.na(bedrooms), med_bedrooms, bedrooms),
-    beds                 = if_else(is.na(beds), med_beds, beds),
-    bathrooms            = if_else(is.na(bathrooms), med_bathrooms, bathrooms)
-  )
-
-
-summary(train_data$bedrooms)
-summary(train_data$beds)
-summary(train_data$bathrooms)
-
-
-#NA's IMPUTATION
-impute_na <- function(data) {
-  data %>% mutate(
-      reviews_per_month = if_else(is.na(reviews_per_month), 0, reviews_per_month),
-      years_since_first_review = if_else(is.na(years_since_first_review), 0, years_since_first_review)
-  )
+# Basic function to remove outilieres and imputation of NAs
+clean_and_impute <- function(data) {
+  data %>%
+    mutate(
+      # Cap extreme outliers
+      bedrooms                 = pmin(bedrooms, 10),
+      beds                     = pmin(beds, 16),
+      # Impute with training medians
+      review_scores_rating     = if_else(is.na(review_scores_rating), med_rating, review_scores_rating),
+      minimum_nights           = if_else(is.na(minimum_nights), med_min_nights, minimum_nights),
+      maximum_nights           = if_else(is.na(maximum_nights), med_max_nights, maximum_nights),
+      bedrooms                 = if_else(is.na(bedrooms), med_bedrooms, bedrooms),
+      beds                     = if_else(is.na(beds), med_beds, beds),
+      bathrooms                = if_else(is.na(bathrooms), med_bathrooms, bathrooms),
+      # Structural NAs (listings with 0 reviews or missing flags)
+      reviews_per_month        = replace_na(reviews_per_month, 0),
+      years_since_first_review = replace_na(years_since_first_review, 0),
+      bath_shared              = replace_na(bath_shared, 0L),
+      has_availability         = replace_na(has_availability, 1L)
+    )
 }
 
-train_data <- impute_na(train_data)
-test_data <- impute_na(test_data)
+train_data <- clean_and_impute(train_data)
+test_data  <- clean_and_impute(test_data)
 
+# Verificación final de que no queda ni un solo NA (ambos deben dar 0)
 sum(is.na(train_data))
 sum(is.na(test_data))
-
-# Replace NAs of 'bath_shared' and 'has_availability'
-train_data <- train_data %>%
-  mutate(
-    bath_shared = replace_na(bath_shared, 0L),
-    has_availability = replace_na(has_availability, 1L)
-  )
-
-test_data <- test_data %>%
-  mutate(
-    bath_shared = replace_na(bath_shared, 0L),
-    has_availability = replace_na(has_availability, 1L)
-  )
-
 
 #LINEAR REGRESSION
 
@@ -343,4 +325,284 @@ F_model # 1.098063
 F_critic <- qf(0.95, df1=q, df2=df)
 F_critic # 2.37253
 # As F_critic is  higher than the F_model we acept H0, this means that we can keep the reduced model, as those 4 variables don't give any significative information.
+
+
+
+
+
+
+
+
+
+
+
+
+
+# ==============================================================================
+# AIRBNB MADRID - COMPLETE PREPROCESSING, LINEAR REGRESSION & CART
+# ==============================================================================
+
+# 1. Import libraries
+library(tidyverse)
+library(jsonlite)
+library(caret)
+library(rpart)
+library(rpart.plot)
+
+# 2. Import dataset
+df_raw <- read.csv("data/AirBnbMadrid.csv")
+
+# 3. Remove columns with > 90% NAs
+percentage_na <- colMeans(is.na(df_raw))
+empty_cols <- names(percentage_na[percentage_na > 0.90])
+df_clean <- df_raw %>% select(-all_of(empty_cols))
+
+# 4. Feature Engineering: Count amenities from JSON
+func <- function(x) {
+  if (is.na(x) || x == "" || x == "[]") return(0)
+  return(length(fromJSON(x)))
+}
+df_clean <- df_clean %>% mutate(n_amenities = sapply(df_clean$amenities, func, USE.NAMES = FALSE))
+
+# 5. Remove IDs, URLs, free text, redundant columns, and price-leakage variables
+cols_text_id <- c("id", "host_id", "listing_url", "scrape_id", "last_scraped", "source",
+                  "name", "description", "picture_url", "host_url",
+                  "host_profile_id", "host_profile_url", "host_name",
+                  "host_about", "host_picture_url", "host_location",
+                  "calendar_last_scraped", "license",
+                  "host_thumbnail_url", "neighborhood_overview", "host_since",
+                  "neighbourhood", "host_neighbourhood")
+
+useless_cols <- c("property_type", "number_of_reviews_ltm", "number_of_reviews_l30d", "number_of_reviews_ly",
+                  "review_scores_accuracy", "review_scores_cleanliness", "review_scores_checkin",
+                  "review_scores_communication", "review_scores_location", "review_scores_value",
+                  "calculated_host_listings_count", "calculated_host_listings_count_entire_homes",
+                  "calculated_host_listings_count_private_rooms", "calculated_host_listings_count_shared_rooms",
+                  "minimum_minimum_nights", "maximum_minimum_nights", "minimum_maximum_nights",
+                  "maximum_maximum_nights", "minimum_nights_avg_ntm", "maximum_nights_avg_ntm",
+                  "amenities", "availability_30", "availability_60", "availability_90",
+                  "availability_365", "availability_eoy", "neighbourhood_cleansed",
+                  "hosts_time_as_user_months", "hosts_time_as_host_months", "hosts_time_as_user_years",
+                  "estimated_occupancy_l365d", "host_has_profile_pic", "host_verifications")
+
+cols_with_price <- c("price_quote_checkin_date", "price_quote_checkout_date",
+                     "price_quote_total_price", "price_quote_price_per_night",
+                     "price_quote_raw", "estimated_revenue_l365d")
+
+df_clean <- df_clean %>% select(-any_of(c(cols_text_id, useless_cols, cols_with_price)))
+
+# 6. Clean target variable (price) & filter extreme outliers (> 1000 EUR)
+df_clean <- df_clean %>%
+  mutate(price = parse_number(as.character(price))) %>%
+  filter(!is.na(price), price <= 1000)
+
+# 7. Booleans "t"/"f" -> 0/1
+cols_boolean <- c("host_is_superhost", "host_identity_verified", "has_availability")
+df_clean <- df_clean %>%
+  mutate(across(any_of(cols_boolean), ~ as.integer(. == "t")))
+
+# 8. Parse bathrooms_text into numeric bathrooms & binary bath_shared
+df_clean <- df_clean %>%
+  mutate(
+    bath_text = str_to_lower(bathrooms_text),
+    bath_shared = as.integer(str_detect(bath_text, "shared")),
+    bath_num = parse_number(bath_text),
+    bath_num = if_else(is.na(bath_num) & str_detect(bath_text, "half"), 0.5, bath_num)
+  ) %>%
+  select(-any_of(c("bathrooms_text", "bath_text", "bathrooms"))) %>%
+  rename(bathrooms = bath_num)
+
+# 9. Reviews dates -> tenure since first review & binary flag
+df_clean <- df_clean %>%
+  mutate(
+    has_reviews = as.integer(number_of_reviews > 0),
+    first_review = as.Date(first_review),
+    last_review  = as.Date(last_review),
+    years_since_first_review = as.numeric(as.Date("2026-09-21") - first_review) / 365
+  ) %>%
+  select(-first_review, -last_review)
+
+# 10. Convert categorical variables to factors
+df_clean$neighbourhood_group_cleansed <- as.factor(df_clean$neighbourhood_group_cleansed)
+df_clean$room_type <- as.factor(df_clean$room_type)
+
+# 11. Spatial Feature Engineering: Distance to Puerta del Sol (km)
+sol_lat <- 40.4168
+sol_lon <- -3.7038
+df_clean <- df_clean %>%
+  mutate(
+    dlat = (latitude - sol_lat) * pi / 180,
+    dlon = (longitude - sol_lon) * pi / 180,
+    a = sin(dlat / 2)^2 + cos(sol_lat * pi / 180) * cos(latitude * pi / 180) * sin(dlon / 2)^2,
+    dist_center_km = 2 * 6371 * asin(pmin(1, sqrt(a)))
+  ) %>%
+  select(-dlat, -dlon, -a)
+
+# 12. Train/Test Split (80/20)
+set.seed(123)
+index <- createDataPartition(df_clean$price, p = 0.80, times = 1, list = FALSE)
+train_data <- df_clean[index, ]
+test_data  <- df_clean[-index, ]
+
+# 13. Impute NAs using ONLY training medians (prevents data leakage)
+med_rating     <- median(train_data$review_scores_rating, na.rm = TRUE)
+med_min_nights <- median(train_data$minimum_nights, na.rm = TRUE)
+med_max_nights <- median(train_data$maximum_nights, na.rm = TRUE)
+med_bedrooms   <- median(train_data$bedrooms, na.rm = TRUE)
+med_beds       <- median(train_data$beds, na.rm = TRUE)
+med_bathrooms  <- median(train_data$bathrooms, na.rm = TRUE)
+
+clean_and_impute <- function(data) {
+  data %>%
+    mutate(
+      bedrooms                 = pmin(bedrooms, 10),
+      beds                     = pmin(beds, 16),
+      review_scores_rating     = if_else(is.na(review_scores_rating), med_rating, review_scores_rating),
+      minimum_nights           = if_else(is.na(minimum_nights), med_min_nights, minimum_nights),
+      maximum_nights           = if_else(is.na(maximum_nights), med_max_nights, maximum_nights),
+      bedrooms                 = if_else(is.na(bedrooms), med_bedrooms, bedrooms),
+      beds                     = if_else(is.na(beds), med_beds, beds),
+      bathrooms                = if_else(is.na(bathrooms), med_bathrooms, bathrooms),
+      reviews_per_month        = replace_na(reviews_per_month, 0),
+      years_since_first_review = replace_na(years_since_first_review, 0),
+      bath_shared              = replace_na(bath_shared, 0L),
+      has_availability         = replace_na(has_availability, 1L)
+    )
+}
+
+train_data <- clean_and_impute(train_data)
+test_data  <- clean_and_impute(test_data)
+
+# 14. Model 1: Multiple Linear Regression
+mod <- lm(price ~ ., data = train_data)
+
+# 15. Model 2: CART (Regression Tree)
+set.seed(123)
+max_tree <- rpart(
+  price ~ ., 
+  data = train_data, 
+  method = "anova",
+  control = rpart.control(minsplit = 20, minbucket = 10, cp = 0)
+)
+
+cp_table <- as.data.frame(max_tree$cptable)
+min_idx  <- which.min(cp_table$xerror)
+
+best_cp_min   <- cp_table$CP[min_idx]
+threshold_1se <- cp_table$xerror[min_idx] + cp_table$xstd[min_idx]
+best_idx_1se  <- which(cp_table$xerror <= threshold_1se)[1]
+best_cp_1se   <- cp_table$CP[best_idx_1se]
+
+tree_1se <- prune(max_tree, cp = best_cp_1se)
+tree_min <- prune(max_tree, cp = best_cp_min)
+
+# 16. Out-of-Sample Evaluation on Test Set
+eval_metrics <- function(actual, predicted) {
+  rmse <- sqrt(mean((actual - predicted)^2))
+  mae  <- mean(abs(actual - predicted))
+  r2   <- 1 - sum((actual - predicted)^2) / sum((actual - mean(actual))^2)
+  return(c(RMSE = round(rmse, 2), MAE = round(mae, 2), R2 = round(r2, 4)))
+}
+
+pred_lm       <- predict(mod, newdata = test_data)
+pred_cart_1se <- predict(tree_1se, newdata = test_data)
+pred_cart_min <- predict(tree_min, newdata = test_data)
+
+comparison_table <- rbind(
+  Linear_Regression = eval_metrics(test_data$price, pred_lm),
+  CART_1SE          = eval_metrics(test_data$price, pred_cart_1se),
+  CART_Min_Xerror   = eval_metrics(test_data$price, pred_cart_min)
+)
+
+print(comparison_table)
+
+
+# Verifica primero que no haya NAs (debe imprimir 0 y 0)
+cat("NAs en train:", sum(is.na(train_data)), "| NAs en test:", sum(is.na(test_data)), "\n")
+
+# ==============================================================================
+# 17. Model 3: Random Forest (Ensemble of Regression Trees)
+# ==============================================================================
+library(randomForest)
+
+set.seed(123)
+rf_model <- randomForest(
+  price ~ ., 
+  data = train_data, 
+  ntree = 300,
+  mtry = 7,
+  importance = TRUE,
+  na.action = na.omit
+)
+
+pred_rf <- predict(rf_model, newdata = test_data)
+
+comparison_table <- rbind(
+  Linear_Regression = eval_metrics(test_data$price, pred_lm),
+  CART_1SE          = eval_metrics(test_data$price, pred_cart_1se),
+  CART_Min_Xerror   = eval_metrics(test_data$price, pred_cart_min),
+  Random_Forest     = eval_metrics(test_data$price, pred_rf)
+)
+
+print("Updated Out-of-Sample Performance Comparison (Test Set):")
+print(comparison_table)
+
+varImpPlot(rf_model, n.var = 10, main = "Top 10 Variable Importance - Random Forest")
+
+
+
+# ==============================================================================
+# 18. LOG-TRANSFORMED MODELS: log(price) ~ .
+# ==============================================================================
+
+# 1. Log-Linear Regression
+mod_log <- lm(log(price) ~ ., data = train_data)
+
+# 2. Log-CART (grow max tree on log(price) and prune via 10-fold CV)
+set.seed(123)
+max_tree_log <- rpart(
+  log(price) ~ ., 
+  data = train_data, 
+  method = "anova",
+  control = rpart.control(minsplit = 20, minbucket = 10, cp = 0)
+)
+
+cp_table_log  <- as.data.frame(max_tree_log$cptable)
+min_idx_log   <- which.min(cp_table_log$xerror)
+best_cp_min_l <- cp_table_log$CP[min_idx_log]
+
+thresh_1se_l  <- cp_table_log$xerror[min_idx_log] + cp_table_log$xstd[min_idx_log]
+best_idx_1se_l <- which(cp_table_log$xerror <= thresh_1se_l)[1]
+best_cp_1se_l  <- cp_table_log$CP[best_idx_1se_l]
+
+tree_1se_log <- prune(max_tree_log, cp = best_cp_1se_l)
+tree_min_log <- prune(max_tree_log, cp = best_cp_min_l)
+
+# 3. Log-Random Forest
+set.seed(123)
+rf_log <- randomForest(
+  log(price) ~ ., 
+  data = train_data, 
+  ntree = 300,
+  mtry = 7,
+  importance = TRUE,
+  na.action = na.omit
+)
+
+# 4. Predict on Test Set and back-transform to Euros using exp()
+pred_lm_log       <- exp(predict(mod_log, newdata = test_data))
+pred_cart_1se_log <- exp(predict(tree_1se_log, newdata = test_data))
+pred_cart_min_log <- exp(predict(tree_min_log, newdata = test_data))
+pred_rf_log       <- exp(predict(rf_log, newdata = test_data))
+
+# 5. Out-of-Sample Performance Comparison (Log Models evaluated in EUR)
+comparison_table_log <- rbind(
+  Log_Linear_Regression = eval_metrics(test_data$price, pred_lm_log),
+  Log_CART_1SE          = eval_metrics(test_data$price, pred_cart_1se_log),
+  Log_CART_Min_Xerror   = eval_metrics(test_data$price, pred_cart_min_log),
+  Log_Random_Forest     = eval_metrics(test_data$price, pred_rf_log)
+)
+
+print("Out-of-Sample Performance Comparison - Log-Transformed Models (in EUR):")
+print(comparison_table_log)
 
