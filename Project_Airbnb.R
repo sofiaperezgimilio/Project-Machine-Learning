@@ -475,7 +475,7 @@ test_data  <- clean_and_impute(test_data)
 
 # 14. Model 1: Multiple Linear Regression
 mod <- lm(price ~ ., data = train_data)
-
+#summary(mod)
 # 15. Model 2: CART (Regression Tree)
 set.seed(123)
 max_tree <- rpart(
@@ -527,14 +527,13 @@ library(randomForest)
 
 set.seed(123)
 rf_model <- randomForest(
-  price ~ ., 
-  data = train_data, 
+  price ~ .,
+  data = train_data,
   ntree = 300,
   mtry = 7,
   importance = TRUE,
   na.action = na.omit
 )
-
 pred_rf <- predict(rf_model, newdata = test_data)
 
 comparison_table <- rbind(
@@ -548,8 +547,33 @@ print("Updated Out-of-Sample Performance Comparison (Test Set):")
 print(comparison_table)
 
 varImpPlot(rf_model, n.var = 10, main = "Top 10 Variable Importance - Random Forest")
+saveRDS(rf_model, "rf_model.rds")     # As it is slow when running, we save it
+rf_model <- readRDS("rf_model.rds")
 
+####FASTER WAY
 
+# library(ranger)
+# 
+# rf_model <- ranger(
+#   price ~ ., data = train_data,
+#   num.trees = 300, mtry = 7,
+#   importance = "permutation",
+#   seed = 123
+# )
+# 
+# pred_rf <- predict(rf_model, data = test_data)$predictions
+# 
+# comparison_table <- rbind(
+#   Linear_Regression = eval_metrics(test_data$price, pred_lm),
+#   CART_1SE          = eval_metrics(test_data$price, pred_cart_1se),
+#   CART_Min_Xerror   = eval_metrics(test_data$price, pred_cart_min),
+#   Random_Forest     = eval_metrics(test_data$price, pred_rf)
+# )
+# print(comparison_table)
+# 
+# imp <- sort(importance(rf_model), decreasing = TRUE)[1:10]
+# par(mar = c(4, 14, 2, 1))
+# barplot(rev(imp), horiz = TRUE, las = 1, main = "Top 10 variables")
 
 # ==============================================================================
 # 18. LOG-TRANSFORMED MODELS: log(price) ~ .
@@ -557,12 +581,12 @@ varImpPlot(rf_model, n.var = 10, main = "Top 10 Variable Importance - Random For
 
 # 1. Log-Linear Regression
 mod_log <- lm(log(price) ~ ., data = train_data)
-
+summary(mod_log)
 # 2. Log-CART (grow max tree on log(price) and prune via 10-fold CV)
 set.seed(123)
 max_tree_log <- rpart(
-  log(price) ~ ., 
-  data = train_data, 
+  log(price) ~ .,
+  data = train_data,
   method = "anova",
   control = rpart.control(minsplit = 20, minbucket = 10, cp = 0)
 )
@@ -581,8 +605,8 @@ tree_min_log <- prune(max_tree_log, cp = best_cp_min_l)
 # 3. Log-Random Forest
 set.seed(123)
 rf_log <- randomForest(
-  log(price) ~ ., 
-  data = train_data, 
+  log(price) ~ .,
+  data = train_data,
   ntree = 300,
   mtry = 7,
   importance = TRUE,
@@ -593,7 +617,7 @@ rf_log <- randomForest(
 pred_lm_log       <- exp(predict(mod_log, newdata = test_data))
 pred_cart_1se_log <- exp(predict(tree_1se_log, newdata = test_data))
 pred_cart_min_log <- exp(predict(tree_min_log, newdata = test_data))
-pred_rf_log       <- exp(predict(rf_log, newdata = test_data))
+ pred_rf_log       <- exp(predict(rf_log, newdata = test_data))
 
 # 5. Out-of-Sample Performance Comparison (Log Models evaluated in EUR)
 comparison_table_log <- rbind(
@@ -605,4 +629,7 @@ comparison_table_log <- rbind(
 
 print("Out-of-Sample Performance Comparison - Log-Transformed Models (in EUR):")
 print(comparison_table_log)
+
+
+
 
