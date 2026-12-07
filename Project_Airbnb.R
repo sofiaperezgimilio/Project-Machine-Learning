@@ -576,3 +576,85 @@ final_table <- rbind(comparison_table, comparison_table_log)
 print(final_table)
 
 # Conclusions in document
+
+
+# ==============================================================================
+# 20. EXTENSION 1: NONLINEAR TRANSFORMATION IN Z-SPACE ( IN THE BOOK LFD CH. 3.4)
+# ==============================================================================
+# Add quadratic terms to capture diminishing returns or nonlinear effects in
+# capacity (accommodates) and distance from the city center (dist_center_km).
+
+log_model_poly <- lm(
+  log(price) ~ accommodates + I(accommodates^2) +
+    bedrooms + bathrooms + beds +
+    dist_center_km + I(dist_center_km^2) +
+    room_type + neighbourhood_group +
+    minimum_nights + number_of_reviews + reviews_per_month +
+    review_scores_rating + host_is_superhost + instant_bookable +
+    amenities_count,
+  data = train_data
+)
+
+summary(log_model_poly)
+
+# Nested F-test (Linear vs. Nonlinear in Z-space)
+# H0: Quadratic coefficients are jointly equal to zero
+anova_poly <- anova(log_model, log_model_poly)
+print(anova_poly)
+
+# Out-of-sample evaluation (back in EUR using Duan's smearing factor)
+smearing_poly <- mean(exp(residuals(log_model_poly)))
+pred_poly_eur <- exp(predict(log_model_poly, newdata = test_data)) * smearing_poly
+
+rmse_poly <- sqrt(mean((test_data$price - pred_poly_eur)^2))
+mae_poly  <- mean(abs(test_data$price - pred_poly_eur))
+r2_poly   <- 1 - sum((test_data$price - pred_poly_eur)^2) / 
+  sum((test_data$price - mean(test_data$price))^2)
+
+cat(sprintf("Log-OLS Polynomial (Z-space) -> RMSE: %.2f EUR | MAE: %.2f EUR | R2: %.4f\n",
+            rmse_poly, mae_poly, r2_poly))
+
+# ==============================================================================
+# 21. EXTENSION 2: LOGISTIC REGRESSION (BINARY "PREMIUM" CLASSIFICATION)
+# ==============================================================================
+# Define "Premium" (1) as listings at or above the 75th percentile of price
+# in the training set (computed on train_data only to avoid leakage).
+
+premium_threshold <- quantile(train_data$price, 0.75, na.rm = TRUE)
+cat(sprintf("Price threshold for Premium listing (P75): %.2f EUR\n", premium_threshold))
+
+train_data$is_premium <- ifelse(train_data$price >= premium_threshold, 1, 0)
+test_data$is_premium  <- ifelse(test_data$price >= premium_threshold, 1, 0)
+
+# Fit Logit model via maximum likelihood
+logit_model <- glm(
+  is_premium ~ accommodates + bedrooms + bathrooms + dist_center_km +
+    room_type + neighbourhood_group + review_scores_rating +
+    host_is_superhost + instant_bookable + amenities_count,
+  data = train_data,
+  family = binomial(link = "logit")
+)
+
+summary(logit_model)
+
+# Odds ratios: exp(beta)
+odds_ratios <- exp(coef(logit_model))
+print(round(odds_ratios, 3))
+
+# Predicted probabilities P(Y = 1 | X) on the test set
+prob_test <- predict(logit_model, newdata = test_data, type = "response")
+
+# Classify using standard threshold tau = 0.5
+pred_class <- ifelse(prob_test >= 0.5, 1, 0)
+
+# Confusion matrix and classification metrics
+conf_matrix <- table(Actual = test_data$is_premium, Predicted = pred_class)
+print(conf_matrix)
+
+accuracy  <- sum(diag(conf_matrix)) / sum(conf_matrix)
+precision <- conf_matrix["1", "1"] / sum(conf_matrix[, "1"])
+recall    <- conf_matrix["1", "1"] / sum(conf_matrix["1", ])
+f1_score  <- 2 * (precision * recall) / (precision + recall)
+
+cat(sprintf("Logit Test -> Accuracy: %.2f%% | Precision: %.2f%% | Recall: %.2f%% | F1: %.3f\n",
+            accuracy * 100, precision * 100, recall * 100, f1_score))
