@@ -188,7 +188,7 @@ cat("NAs in train:", sum(is.na(train_data)), "| NAs in test:", sum(is.na(test_da
 
 colSums(is.na(df_clean))[colSums(is.na(df_clean)) > 0]
 
-# PCA (unsupervised) ############################################
+# PCA (unsupervised) ----------------------------------------------------------
 
 num_vars <- c("accommodates", "bedrooms", "beds", "bathrooms", "n_amenities",
               "minimum_nights", "maximum_nights", "number_of_reviews",
@@ -219,19 +219,19 @@ pca1$eig
 barplot(pca1$eig[, 2], names.arg = 1:nrow(pca1$eig),
         xlab = "Dimension", ylab = "% of inertia", main = "PCA: inertia per dimension")
 
-# Variables plot (correlation circle)
+# Variables plot (correlation circle with arrows)
 plot(pca1, choix = "var")
 
 # Correlation of each variable with the dimensions
 round(pca1$var$coord, 2)
 
-# Automatic description of each dimension (variables most related to it)
+# Description of each dimension (variables most related to it)
 dimdesc(pca1, axes = 1:3)
 
 # Individuals plot coloured by room type
 plot(pca1, choix = "ind", habillage = idx_roomtype, label = "none")
 
-# Model 1: Multiple Linear Regression (OLS) ############################################
+# Model 1: Multiple Linear Regression (OLS) ------------------------------------------------------
 
 # price as a function of all other variables; factors are converted to dummies
 # (base levels: Arganzuela for district, Entire home/apt for room type)
@@ -249,6 +249,7 @@ par(mfrow = c(1, 2))
 plot(mod, which = 1)   # Residuals vs Fitted: funnel shape -> heteroscedasticity
 plot(mod, which = 2)   # Normal Q-Q: right tail above the line -> right-skewed residuals
 par(mfrow = c(1, 1))
+
 # Residuals vs Fitted:
 #  - funnel shape: errors grow with the predicted price (heteroscedasticity)
 #  - curved red line: the relationship is not fully linear
@@ -259,8 +260,8 @@ par(mfrow = c(1, 1))
 # These problems motivate the log(price) models (positive predictions, more symmetric
 # errors) and the non-linear models (CART, Random Forest).
 
-###########################################
-# Linear regression by hand (matrix form) and hypothessis tests
+
+# Linear regression by hand (matrix form) and hypothesis tests
 
 # Matrices X, Y and estimation of coefficients
 
@@ -303,7 +304,7 @@ all.equal(as.numeric(b), as.numeric(coef(mod)[validated_cols]), tolerance = 1e-6
 R2      # 0.4157 = Multiple R-squared in summary(mod)
 sigma   # 104.3  = Residual standard error in summary(mod)
 
-# 15.3 Individual t-tests
+# Individual t-tests
 # Hypothesis test
 
 t_values <- b / sb
@@ -328,7 +329,7 @@ t_table
 #   and Puente de Vallecas cheaper. Chamberí, Chamartín, Tetuán, Ciudad Lineal, Moncloa, etc.
 #   do not differ significantly from Arganzuela.
 
-# 15.4 Global F-test (complete model vs null model)
+# Global F-test (complete model vs null model)
 # H0: all betas (except the intercept) = 0 
 
 # Contrast with F-statistic (complete vs null models)
@@ -342,7 +343,7 @@ F_global > F_crit_global
 
 # TRUE: Reject H0 -> so the complete model is better than the null one
 
-# 15.5 Linear constraints: C %*% beta = gamma
+# Linear constraints: C %*% beta = gamma
 
 # The num of bedrooms and num of beds influence on the price?
 # H_0: beta bedrooms = 0 and beta beds = 0
@@ -364,7 +365,7 @@ F_restriction > qf(0.95, df1 = nrow(C), df2 = df)
 # TRUE: reject H0. bedrooms and beds are jointly significant, but this is driven by bedrooms
 # (individually significant). beds adds no information once accommodates and bedrooms are known.
 
-# 15.6 Complete vs reduced model (F-test for nested models)
+# Complete vs reduced model (F-test for nested models)
 # Test, we remove the 5 variables with |t| < 1 in the complete model:
 # longitude, host_is_superhost, host_identity_verified, hosts_time_as_host_years, beds
 reduced_model <- lm(price ~ . - longitude - host_is_superhost - host_identity_verified
@@ -384,9 +385,9 @@ anova(reduced_model, mod)   # same F, plus p-value
 # simpler, so it is preferred for interpretation.
 
 
-# Model 2: CART (Regression Tree) ############################################
+# Model 2: CART (Regression Tree) -------------------------------------------------------------
 
-# 16.1 Grow a large tree (cp = 0: no complexity penalty). minbucket = 10 avoids leaves
+# Grow a large tree (cp = 0: no complexity penalty). minbucket = 10 avoids leaves
 # with 1-2 listings, which would make no sense with ~15,000 observations.
 # rpart runs 10-fold cross-validation internally (xerror), so a seed is set.
 
@@ -398,7 +399,7 @@ max_tree <- rpart(
   control = rpart.control(minsplit = 20, minbucket = 10, cp = 0)
 )
 
-# 16.2 Choose the tree size with cross-validation
+# Choose the tree size with cross-validation
 cp_table <- as.data.frame(max_tree$cptable)
 
 nrow(cp_table)          # number of candidate subtrees
@@ -422,11 +423,11 @@ cp_table[c(best_idx_1se, min_idx), ]   # size (nsplit) and errors of the two sel
 # more interpretable. The gap between training error (rel error) and CV error grows
 # with tree size, a sign of overfitting.
 
-# 16.3 Prune the large tree
+# Prune the large tree
 tree_1se <- prune(max_tree, cp = best_cp_1se)
 tree_min <- prune(max_tree, cp = best_cp_min)
 
-# 16.4 Interpretation
+# Interpretation
 
 # Plot only the top of the tree (the full 1-SE tree may be too large to read)
 rpart.plot(prune(max_tree, cp = cp_table$CP[cp_table$nsplit == min(cp_table$nsplit[cp_table$nsplit >= 6])]),
@@ -444,7 +445,7 @@ head(round(tree_1se$variable.importance / sum(tree_1se$variable.importance) * 10
 
 
 
-# Model 3: Random Forest (Ensemble of Regression Trees) ############################################
+# Model 3: Random Forest ------------------------------------------------------------------
 
 # Average of many CART trees.
 # Each tree leaves out ~37% of the listings (out-of-bag, OOB), so
@@ -452,7 +453,7 @@ head(round(tree_1se$variable.importance / sum(tree_1se$variable.importance) * 10
 # without using the test set.
 # Training is slow, so results are saved (.rds) and reloaded on later runs.
 
-# 17.1 Tune mtry with OOB error (default for regression: number of variables/3)
+# Tune mtry with OOB error (default for regression: number of variables/3)
 
 mtry_grid <- c(2, 4, 6, 8, 12, 16)
 oob_results <- data.frame(mtry = mtry_grid, oob_rmse = NA)
@@ -473,7 +474,7 @@ best_mtry
 # Differences are small (< 1 EUR between 4 and 16): the forest is robust to mtry except
 # for very low values.
 
-# 17.2 Final forest with the selected mtry
+# Final forest with the selected mtry
 rf_model <- ranger(price ~ ., data = train_data, num.trees = 300, mtry = best_mtry,
                    importance = "permutation", seed = 123)
 rf_model   # OOB prediction error (MSE) and OOB R-squared
@@ -481,7 +482,7 @@ rf_model   # OOB prediction error (MSE) and OOB R-squared
 # OOB MSE = 7650 (OOB RMSE = 87.5 EUR); OOB R-squared = 0.588
 # (linear regression: R2 0.414 on train; CART: CV R2 ~0.43)
 
-# 17.3 Variable importance (permutation: increase of the OOB error when the
+# Variable importance (permutation: increase of the OOB error when the
 # variable's values are randomly shuffled; the larger, the more important)
 imp <- sort(importance(rf_model), decreasing = TRUE)[1:10]
 par(mar = c(4, 14, 2, 1))   # wider left margin for variable names
@@ -497,7 +498,7 @@ par(mar = c(5, 4, 4, 2))    # restore default margins
 
 
 
-# Out-of-sample evaluation on the test set ############################################
+# Out-of-sample evaluation on the test set ----------------------------------------------
 
 # The test set is used only once, here, to compare all models on unseen data.
 # RMSE: typical error in EUR, penalises large errors (comparable with the residual standard error)
@@ -533,7 +534,7 @@ print("Out-of-sample performance comparison (test set):")
 print(comparison_table)
 
 
-# LOG-TRANSFORMED MODELS: log(price) ~ . ###########################################
+# LOG-TRANSFORMED MODELS: log(price) ~ . ------------------------------------------------
 
 # Why log: the price is very skewed (skewness 2.2, and -0.27 with log). In the linear model
 # the errors were bigger for expensive listings, and some predictions were negative.
@@ -618,7 +619,7 @@ print(final_table)
 
 
 
-# KMEANS ###################################
+# KMEANS --------------------------------------------------------------------------
 
 km_cols <- c("accommodates", "bedrooms", "beds", "bathrooms",
              "n_amenities", "dist_center_km", "minimum_nights",
