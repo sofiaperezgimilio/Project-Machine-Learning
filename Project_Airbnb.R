@@ -188,8 +188,7 @@ cat("NAs in train:", sum(is.na(train_data)), "| NAs in test:", sum(is.na(test_da
 
 colSums(is.na(df_clean))[colSums(is.na(df_clean)) > 0]
 
-####################################################
-# 13b. PCA (unsupervised)
+# PCA (unsupervised) ############################################
 
 num_vars <- c("accommodates", "bedrooms", "beds", "bathrooms", "n_amenities",
               "minimum_nights", "maximum_nights", "number_of_reviews",
@@ -232,8 +231,7 @@ dimdesc(pca1, axes = 1:3)
 # Individuals plot coloured by room type
 plot(pca1, choix = "ind", habillage = idx_roomtype, label = "none")
 
-##############################################
-#14. Model 1: Multiple Linear Regression (OLS)
+# Model 1: Multiple Linear Regression (OLS) ############################################
 
 # price as a function of all other variables; factors are converted to dummies
 # (base levels: Arganzuela for district, Entire home/apt for room type)
@@ -262,9 +260,9 @@ par(mfrow = c(1, 1))
 # errors) and the non-linear models (CART, Random Forest).
 
 ###########################################
-# 15. Linear regression by hand (matrix form) and hypothessis tests
+# Linear regression by hand (matrix form) and hypothessis tests
 
-# 15.1 Matrices X, Y and estimation of coefficients
+# Matrices X, Y and estimation of coefficients
 
 X_full <- model.matrix(mod)
 validated_cols <- names(which(!is.na(coef(mod)))) # Eliminates columns that are redundant
@@ -385,8 +383,8 @@ anova(reduced_model, mod)   # same F, plus p-value
 # do not add significant information. The reduced model is as good as the complete one and
 # simpler, so it is preferred for interpretation.
 
-##############################################
-# 16. Model 2: CART (Regression Tree)
+
+# Model 2: CART (Regression Tree) ############################################
 
 # 16.1 Grow a large tree (cp = 0: no complexity penalty). minbucket = 10 avoids leaves
 # with 1-2 listings, which would make no sense with ~15,000 observations.
@@ -445,9 +443,9 @@ head(round(tree_1se$variable.importance / sum(tree_1se$variable.importance) * 10
 
 
 
-# ==============================================================================
-# 17. Model 3: Random Forest (Ensemble of Regression Trees)
-# ==============================================================================
+
+# Model 3: Random Forest (Ensemble of Regression Trees) ############################################
+
 # Average of many CART trees.
 # Each tree leaves out ~37% of the listings (out-of-bag, OOB), so
 # the OOB error works as a built-in cross-validation: we use it to tune mtry
@@ -498,9 +496,9 @@ par(mar = c(5, 4, 4, 2))    # restore default margins
 
 
 
-# ==============================================================================
-# 18. Out-of-sample evaluation on the test set
-# ==============================================================================
+
+# Out-of-sample evaluation on the test set ############################################
+
 # The test set is used only once, here, to compare all models on unseen data.
 # RMSE: typical error in EUR, penalises large errors (comparable with the residual standard error)
 # MAE: average absolute error in EUR, more robust to expensive listings
@@ -534,8 +532,8 @@ comparison_table <- rbind(
 print("Out-of-sample performance comparison (test set):")
 print(comparison_table)
 
-############################################
-# LOG-TRANSFORMED MODELS: log(price) ~ .
+
+# LOG-TRANSFORMED MODELS: log(price) ~ . ###########################################
 
 # Why log: the price is very skewed (skewness 2.2, and -0.27 with log). In the linear model
 # the errors were bigger for expensive listings, and some predictions were negative.
@@ -619,8 +617,9 @@ final_table <- rbind(comparison_table, comparison_table_log)
 print(final_table)
 
 
-###################################
-# KMEANS
+
+# KMEANS ###################################
+
 km_cols <- c("accommodates", "bedrooms", "beds", "bathrooms",
              "n_amenities", "dist_center_km", "minimum_nights",
              "number_of_reviews", "reviews_per_month", "host_listings_count")
@@ -631,24 +630,35 @@ km_test_x  <- scale(test_data[, km_cols],
                     scale  = attr(km_train_x, "scaled:scale"))
 
 # nstart = 25 repeats k-means 25 times with different random starts and keeps
-# the best solution (lowest within-cluster sum of squares, WSS)
+# the best solution (lowest within-cluster sum of squares)
 set.seed(123)
+
+# Elbow plot
+wss <- sapply(1:10, function(k) kmeans(km_train_x, centers = k, nstart = 25)$tot.withinss)
+plot(1:10, wss, type = "b", xlab = "Number of clusters (k)", ylab = "Total WSS",
+     main = "Elbow method")
+
 km_airbnb <- kmeans(km_train_x, centers = 5, nstart = 25)
 km_airbnb
 
-# TSS = WSS + BSS:
-# - withinss / tot.withinss: within-cluster variation (we want this small -> homogeneous groups)
-# - betweenss: between-cluster variation (we want this large -> distinct groups)
+# TSS = WSS + BSS
+# - within-cluster variation (we want this small -> homogeneous groups)
+# - between-cluster variation (we want this large -> distinct groups)
 km_airbnb$withinss
 km_airbnb$tot.withinss
 km_airbnb$betweenss
 km_airbnb$totss
 
-# Compare clusters with room_type and median price (independent check, price not used in kmeans)
-table(train_data$room_type, km_airbnb$cluster)
-tapply(train_data$price, km_airbnb$cluster, median)
-tapply(train_data$accommodates, km_airbnb$cluster, mean)
-tapply(train_data$dist_center_km, km_airbnb$cluster, mean)
+# Profile of each cluster
+train_data %>%
+  mutate(cluster = km_airbnb$cluster) %>%
+  group_by(cluster) %>%
+  summarise(n             = n(),
+            pct           = round(n() / nrow(train_data) * 100, 1),
+            median_price  = median(price),
+            mean_guests   = round(mean(accommodates), 1),
+            mean_dist_km  = round(mean(dist_center_km), 1),
+            pct_private   = round(mean(room_type == "Private room") * 100, 1))
 
 # Assign test observations to nearest cluster center
 nearest_center <- function(newdata_mat, centers_mat) {
