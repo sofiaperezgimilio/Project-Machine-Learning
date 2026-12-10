@@ -10,6 +10,7 @@ library(rpart)
 library(rpart.plot)
 library(randomForest)
 library(ranger)
+library(FactoMineR)
 
 # 2. Import dataset
 df_raw <- read.csv("data/AirBnbMadrid.csv", na.strings = c("NA", ""))
@@ -183,6 +184,53 @@ cat("NAs in train:", sum(is.na(train_data)), "| NAs in test:", sum(is.na(test_da
 
 colSums(is.na(df_clean))[colSums(is.na(df_clean)) > 0]
 
+####################################################
+# 13b. PCA (unsupervised)
+
+num_vars <- c("accommodates", "bedrooms", "beds", "bathrooms", "n_amenities",
+              "minimum_nights", "maximum_nights", "number_of_reviews",
+              "reviews_per_month", "review_scores_rating", "host_listings_count",
+              "hosts_time_as_host_years", "years_since_first_review",
+              "latitude", "longitude", "dist_center_km")
+skewed_vars <- c("minimum_nights", "maximum_nights", "number_of_reviews",
+                 "host_listings_count", "reviews_per_month")
+
+pca_data <- train_data %>%
+  select(all_of(num_vars)) %>%
+  mutate(across(all_of(skewed_vars), log1p),
+         log_price = log(train_data$price),
+         room_type = train_data$room_type)
+
+# Correlations between the active variables (first look at the redundant groups)
+round(cor(pca_data[, num_vars]), 2)
+
+# PCA: scale.unit = TRUE standardises the variables (different units)
+idx_logprice <- which(names(pca_data) == "log_price")
+idx_roomtype <- which(names(pca_data) == "room_type")
+
+pca1 <- PCA(pca_data, scale.unit = TRUE, ncp = 5,
+            quanti.sup = idx_logprice, quali.sup = idx_roomtype, graph = FALSE)
+
+# Inertia (variance) explained by each dimension
+pca1$eig
+barplot(pca1$eig[, 2], names.arg = 1:nrow(pca1$eig),
+        xlab = "Dimension", ylab = "% of inertia", main = "PCA: inertia per dimension")
+
+# Variables plot (correlation circle): close arrows = redundant variables
+plot(pca1, choix = "var")
+
+# Correlation of each variable with the dimensions (to give each dimension a name)
+round(pca1$var$coord, 2)
+
+# Where log(price) falls (supplementary variable)
+round(pca1$quanti.sup$coord, 2)
+
+# Automatic description of each dimension (variables most related to it)
+dimdesc(pca1, axes = 1:3)
+
+# Individuals plot coloured by room type (no labels: there are ~15,000 listings)
+plot(pca1, choix = "ind", habillage = idx_roomtype, label = "none")
+
 
 #14. Model 1: Multiple Linear Regression (OLS)
 
@@ -212,7 +260,7 @@ par(mfrow = c(1, 1))
 # These problems motivate the log(price) models (positive predictions, more symmetric
 # errors) and the non-linear models (CART, Random Forest).
 
-
+###########################################
 # 15. Linear regression by hand (matrix form) and hypothessis tests
 
 # 15.1 Matrices X, Y and estimation of coefficients
@@ -336,7 +384,7 @@ anova(reduced_model, mod)   # same F, plus p-value
 # do not add significant information. The reduced model is as good as the complete one and
 # simpler, so it is preferred for interpretation.
 
-
+##############################################
 # 16. Model 2: CART (Regression Tree)
 
 # 16.1 Grow a large tree (cp = 0: no complexity penalty). minbucket = 10 avoids leaves
