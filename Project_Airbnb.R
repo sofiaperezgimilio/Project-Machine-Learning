@@ -77,7 +77,11 @@ sum(is.na(df_clean$price))   # 4324 listings without price (18.7%)
 # Extreme outliers: prices up to 36,883 EUR/night. We keep prices <= 1000 EUR
 # (99.1% of listings with price, approx. the 99th percentile); 164 listings removed.
 
-sum(df_clean$price > 1000, na.rm = TRUE)
+# Price distribution BEFORE removing outliers (justifies the 1000 EUR cut)
+quantile(df_clean$price, probs = c(0.01, 0.05, 0.50, 0.95, 0.99, 0.999), na.rm = TRUE)
+max(df_clean$price, na.rm = TRUE)              # 36,883 EUR
+mean(df_clean$price <= 1000, na.rm = TRUE)     # share of listings with price kept, approx. 0.991
+sum(df_clean$price > 1000, na.rm = TRUE)       # 164 listings removed
 
 df_clean <- df_clean %>%
   filter(!is.na(price), price <= 1000)
