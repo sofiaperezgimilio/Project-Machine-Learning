@@ -1,0 +1,29 @@
+# Airbnb Madrid - Price Prediction
+
+# How to run the code
+
+1. Open 'Project_Airbnb.R' in RStudio.
+2. Make sure the dataset is in 'data/AirBnbMadrid.csv'.
+3. Set the working directory to the project folder (Session > Set Working Directory > To Source File Location).
+4. Run the whole script.
+
+Random seeds are set, so the results are reproducible. The Random Forest part may take a few minutes.
+
+# Project structure
+
+
+project/
+├── Project_Airbnb.R      # complete code
+├── data/
+│   └── AirBnbMadrid.csv  # dataset
+├── Report.pdf            # technical report
+└── Intructions.txt       # this file
+
+
+# Required packages
+
+tidyverse, jsonlite, caret, rpart, rpart.plot, randomForest, ranger, FactoMineR
+
+To install them:
+
+install.packages(c("tidyverse", "jsonlite", "caret", "rpart", "rpart.plot", "ranger", "FactoMineR"))

@@ -1,6 +1,6 @@
-# ==============================================================================
-# AIRBNB MADRID - COMPLETE PREPROCESSING, LINEAR REGRESSION & CART
-# ==============================================================================
+# ====================================================================================
+# AIRBNB MADRID - PREPROCESSING, PCA, LINEAR REGRESSION, CART, RANDOM FOREST & K-MEANS
+# ====================================================================================
 
 # 1. Import libraries
 library(tidyverse)
@@ -8,7 +8,6 @@ library(jsonlite)
 library(caret)
 library(rpart)
 library(rpart.plot)
-library(randomForest)
 library(ranger)
 library(FactoMineR)
 
@@ -536,10 +535,7 @@ print(comparison_table)
 
 # LOG-TRANSFORMED MODELS: log(price) ~ . ------------------------------------------------
 
-# Why log: the price is very skewed (skewness 2.2, and -0.27 with log). In the linear model
-# the errors were bigger for expensive listings, and some predictions were negative.
-# Also, a variable probably changes the price in % and not in a fixed amount of EUR.
-# How to read the coefficients: if a variable goes up 1 unit, the price changes about 100*b %.
+# The price is very skewed. In the linear model the errors were bigger for expensive listings, and some predictions were negative.
 
 # 1. Log-Linear Regression
 mod_log <- lm(log(price) ~ ., data = train_data)
@@ -549,7 +545,7 @@ par(mfrow = c(1, 2))
 plot(mod_log, which = 1)   # Residuals vs Fitted
 plot(mod_log, which = 2)   # Normal Q-Q
 par(mfrow = c(1, 1))
-# Compared with the model in EUR (section 14): no funnel shape (similar error for cheap and
+# Compared with the model in EUR no funnel shape (similar error for cheap and
 # expensive listings), the red line is flat, and there are no negative predictions.
 # The Q-Q plot is much closer to the line; it is true that there are tails in both sides
 # but less than before.
@@ -586,8 +582,8 @@ rf_log <- ranger(log_price ~ ., data = train_log, num.trees = 300,
 rf_log   # OOB error and R-squared (in log scale)
 
 
-# 4. From log to EUR. If we only use exp(), the predictions are too low.
-# So we multiply them by a correction number (smearing). We calculate this
+# From log to EUR. If we only use exp(), the predictions are too low.
+# So we multiply them by a correction number. We calculate this
 # number with the train data. For the RF we use the OOB predictions.
 
 # Correction
