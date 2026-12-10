@@ -464,6 +464,25 @@ plot(oob_results$mtry, oob_results$oob_rmse, type = "b",
      xlab = "mtry", ylab = "OOB RMSE (EUR)", main = "Random Forest: tuning mtry")
 best_mtry <- oob_results$mtry[which.min(oob_results$oob_rmse)]
 best_mtry
+
+# Check OOB error convergence across number of trees (justifies num.trees = 300)
+ntree_size <- c(25, 50, 100, 200, 300, 500)
+ntree_results <- data.frame(num_trees = ntree_size, oob_rmse = NA)
+
+for (i in seq_along(ntree_size)) {
+  rf_nt <- ranger(price ~ ., data = train_data, num.trees = ntree_size[i],
+                  mtry = best_mtry, seed = 123)
+  ntree_results$oob_rmse[i] <- sqrt(rf_nt$prediction.error)
+}
+ntree_results
+plot(ntree_results$num_trees, ntree_results$oob_rmse, type = "b",
+     xlab = "Number of trees (num.trees)", ylab = "OOB RMSE (EUR)",
+     main = "Random Forest: OOB error convergence by number of trees")
+
+# OOB RMSE across num.trees: 92.57 (25), 89.52 (50), 88.37 (100), 87.75 (200), 87.46 (300), 87.34 (500).
+# The error drops sharply up to 100 trees and stabilizes from 200-300 trees forward (improving by only 
+# 0.12 EUR between 300 and 500), so we will use num.trees = 300.
+
 # OOB RMSE: 89.6 (mtry=2), 87.5 (4), 87.5 (6), 87.7 (8, default), 87.9 (12), 88.2 (16).
 # mtry = 4 gives the lowest OOB error. mtry = 2 is clearly worse (too few candidate
 # variables per split); from 4 to 16 the error increases slowly (trees become more similar).
