@@ -623,43 +623,44 @@ print(final_table)
 # KMEANS
 km_vars <- c("accommodates", "bedrooms", "bathrooms", "bath_shared",
              "n_amenities", "dist_center_km", "minimum_nights", "long_stay",
+
+## kmeans
+
+km_cols <- c("accommodates", "bedrooms", "beds", "bathrooms",
+             "n_amenities", "dist_center_km", "minimum_nights",
              "number_of_reviews", "reviews_per_month", "host_listings_count")
-km_skew <- c("minimum_nights", "number_of_reviews", "reviews_per_month", "host_listings_count")
 
-prep_km <- function(df, center = NULL, scale = NULL) {
-  m <- df %>% select(all_of(km_vars)) %>% mutate(across(all_of(km_skew), ~ log1p(pmax(., 0)))) %>% as.matrix()
-  if (is.null(center)) {
-    s <- scale(m)
-    list(x = s, c = attr(s, "scaled:center"), sc = attr(s, "scaled:scale"))
-  } else list(x = scale(m, center = center, scale = scale))
-}
+km_train_x <- scale(train_data[, km_cols])
+km_test_x  <- scale(test_data[, km_cols],
+                    center = attr(km_train_x, "scaled:center"),
+                    scale  = attr(km_train_x, "scaled:scale"))
 
-tr_km <- prep_km(train_data)
-te_km <- prep_km(test_data, tr_km$c, tr_km$sc)
-
+# nstart = 25 repeats k-means 25 times with different random starts and keeps
+# the best solution (lowest within-cluster sum of squares, WSS)
 set.seed(123)
-km <- kmeans(tr_km$x, centers = 5, nstart = 25)
-train_data$cluster <- factor(km$cluster)
-test_data$cluster  <- factor(apply(te_km$x, 1, function(r) which.min(rowSums((km$centers - matrix(r, nrow(km$centers), ncol(km$centers), byrow = TRUE))^2))), levels = levels(train_data$cluster))
+km_airbnb <- kmeans(km_train_x, centers = 5, nstart = 25)
+km_airbnb
 
-# Cluster summary (price was not used to cluster)
-train_data %>%
-  group_by(cluster) %>%
-  summarise(n = n(), med_price = median(price), accom = round(mean(accommodates), 1),
-            dist_km = round(mean(dist_center_km), 1), long_stay_pct = round(mean(long_stay)*100, 1))
+# TSS = WSS + BSS:
+# - withinss / tot.withinss: within-cluster variation (we want this small -> homogeneous groups)
+# - betweenss: between-cluster variation (we want this large -> distinct groups)
+km_airbnb$withinss
+km_airbnb$tot.withinss
+km_airbnb$betweenss
+km_airbnb$totss
 
-# Calibrate thresholds from OOB error on train and apply to test
-oob_eur <- exp(rf_log$predictions) * smear_rf
-seg_th  <- train_data %>%
-  mutate(ratio = price / oob_eur, ape = abs(price - oob_eur) / price) %>%
-  group_by(cluster) %>%
-  summarise(oob_medape = round(median(ape)*100, 1),
-            mult = round(pmax(1.15, 1 + 1.25 * mad(ratio, center = 1)), 2), .groups = "drop")
+# Compare clusters with room_type and median price (independent check, price not used in kmeans)
+table(train_data$room_type, km_airbnb$cluster)
+tapply(train_data$price, km_airbnb$cluster, median)
+tapply(train_data$accommodates, km_airbnb$cluster, mean)
+tapply(train_data$dist_center_km, km_airbnb$cluster, mean)
 
-test_rel <- test_data %>%
-  mutate(exp_eur = exp(predict(rf_log, data = test_data)$predictions) * smear_rf,
-         ratio = price / exp_eur) %>%
-  left_join(seg_th, by = "cluster") %>%
-  mutate(status = case_when(ratio > mult ~ "Above peers", ratio < 1/mult ~ "Below peers", TRUE ~ "In line"))
+# Assign test observations to nearest cluster center
+nearest_center <- function(newdata_mat, centers_mat) {
+  apply(newdata_mat, 1, function(x) {
+    which.min(colSums((t(centers_mat) - x)^2))
+  })
+}
+test_clusters <- nearest_center(km_test_x, km_airbnb$centers)
+table(test_clusters)
 
-table(test_rel$status)
