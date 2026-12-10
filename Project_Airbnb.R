@@ -205,10 +205,10 @@ pca_data <- train_data %>%
          log_price = log(train_data$price),
          room_type = train_data$room_type)
 
-# Correlations between the active variables (first look at the redundant groups)
+# Correlations between the variables
 round(cor(pca_data[, num_vars]), 2)
 
-# PCA: scale.unit = TRUE standardises the variables (different units)
+# Standardise the variables (different units)
 idx_logprice <- which(names(pca_data) == "log_price")
 idx_roomtype <- which(names(pca_data) == "room_type")
 
@@ -220,22 +220,19 @@ pca1$eig
 barplot(pca1$eig[, 2], names.arg = 1:nrow(pca1$eig),
         xlab = "Dimension", ylab = "% of inertia", main = "PCA: inertia per dimension")
 
-# Variables plot (correlation circle): close arrows = redundant variables
+# Variables plot (correlation circle)
 plot(pca1, choix = "var")
 
-# Correlation of each variable with the dimensions (to give each dimension a name)
+# Correlation of each variable with the dimensions
 round(pca1$var$coord, 2)
-
-# Where log(price) falls (supplementary variable)
-round(pca1$quanti.sup$coord, 2)
 
 # Automatic description of each dimension (variables most related to it)
 dimdesc(pca1, axes = 1:3)
 
-# Individuals plot coloured by room type (no labels: there are ~15,000 listings)
+# Individuals plot coloured by room type
 plot(pca1, choix = "ind", habillage = idx_roomtype, label = "none")
 
-
+##############################################
 #14. Model 1: Multiple Linear Regression (OLS)
 
 # price as a function of all other variables; factors are converted to dummies
