@@ -534,10 +534,8 @@ comparison_table <- rbind(
 print("Out-of-sample performance comparison (test set):")
 print(comparison_table)
 
-
-# ==============================================================================
-# 19. LOG-TRANSFORMED MODELS: log(price) ~ .
-# ==============================================================================
+############################################
+# LOG-TRANSFORMED MODELS: log(price) ~ .
 
 # Why log: the price is very skewed (skewness 2.2, and -0.27 with log). In the linear model
 # the errors were bigger for expensive listings, and some predictions were negative.
@@ -620,9 +618,9 @@ comparison_table_log <- rbind(
 final_table <- rbind(comparison_table, comparison_table_log)
 print(final_table)
 
-# Conclusions in document
 
-## kmeans
+###################################
+# KMEANS
 km_vars <- c("accommodates", "bedrooms", "bathrooms", "bath_shared",
              "n_amenities", "dist_center_km", "minimum_nights", "long_stay",
              "number_of_reviews", "reviews_per_month", "host_listings_count")
