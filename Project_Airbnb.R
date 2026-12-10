@@ -624,3 +624,47 @@ final_table <- rbind(comparison_table, comparison_table_log)
 print(final_table)
 
 # Conclusions in document
+
+## kmeans
+km_vars <- c("accommodates", "bedrooms", "bathrooms", "bath_shared",
+             "n_amenities", "dist_center_km", "minimum_nights", "long_stay",
+             "number_of_reviews", "reviews_per_month", "host_listings_count")
+km_skew <- c("minimum_nights", "number_of_reviews", "reviews_per_month", "host_listings_count")
+
+prep_km <- function(df, center = NULL, scale = NULL) {
+  m <- df %>% select(all_of(km_vars)) %>% mutate(across(all_of(km_skew), ~ log1p(pmax(., 0)))) %>% as.matrix()
+  if (is.null(center)) {
+    s <- scale(m)
+    list(x = s, c = attr(s, "scaled:center"), sc = attr(s, "scaled:scale"))
+  } else list(x = scale(m, center = center, scale = scale))
+}
+
+tr_km <- prep_km(train_data)
+te_km <- prep_km(test_data, tr_km$c, tr_km$sc)
+
+set.seed(123)
+km <- kmeans(tr_km$x, centers = 5, nstart = 25)
+train_data$cluster <- factor(km$cluster)
+test_data$cluster  <- factor(apply(te_km$x, 1, function(r) which.min(rowSums((km$centers - matrix(r, nrow(km$centers), ncol(km$centers), byrow = TRUE))^2))), levels = levels(train_data$cluster))
+
+# Cluster summary (price was not used to cluster)
+train_data %>%
+  group_by(cluster) %>%
+  summarise(n = n(), med_price = median(price), accom = round(mean(accommodates), 1),
+            dist_km = round(mean(dist_center_km), 1), long_stay_pct = round(mean(long_stay)*100, 1))
+
+# Calibrate thresholds from OOB error on train and apply to test
+oob_eur <- exp(rf_log$predictions) * smear_rf
+seg_th  <- train_data %>%
+  mutate(ratio = price / oob_eur, ape = abs(price - oob_eur) / price) %>%
+  group_by(cluster) %>%
+  summarise(oob_medape = round(median(ape)*100, 1),
+            mult = round(pmax(1.15, 1 + 1.25 * mad(ratio, center = 1)), 2), .groups = "drop")
+
+test_rel <- test_data %>%
+  mutate(exp_eur = exp(predict(rf_log, data = test_data)$predictions) * smear_rf,
+         ratio = price / exp_eur) %>%
+  left_join(seg_th, by = "cluster") %>%
+  mutate(status = case_when(ratio > mult ~ "Above peers", ratio < 1/mult ~ "Below peers", TRUE ~ "In line"))
+
+table(test_rel$status)
