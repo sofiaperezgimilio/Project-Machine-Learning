@@ -403,7 +403,7 @@ cp_table <- as.data.frame(max_tree$cptable)
 
 nrow(cp_table)          # number of candidate subtrees
 plotcp(max_tree)        # CV error vs tree size: decreases, then flattens/increases (overfitting)
-# The CV error drops quickly to a minimum (~0.56, i.e. CV R-squared ~0.44) and then slowly
+# The CV error drops quickly to a minimum (~0.56, i.e. CV R-squared ~0.43) and then slowly
 # increases for larger trees (overfitting).
 
 # Tree with minimum cross-validation
@@ -450,7 +450,6 @@ head(round(tree_1se$variable.importance / sum(tree_1se$variable.importance) * 10
 # Each tree leaves out ~37% of the listings (out-of-bag, OOB), so
 # the OOB error works as a built-in cross-validation: we use it to tune mtry
 # without using the test set.
-# Training is slow, so results are saved (.rds) and reloaded on later runs.
 
 # Tune mtry with OOB error (default for regression: number of variables/3)
 
@@ -499,7 +498,8 @@ par(mar = c(5, 4, 4, 2))    # restore default margins
 
 # Out-of-sample evaluation on the test set ----------------------------------------------
 
-# The test set is used only once, here, to compare all models on unseen data.
+# The test set is only used for the final evaluation (here and in the log models section), it is never used to train or adapt any model
+
 # RMSE: typical error in EUR, penalises large errors (comparable with the residual standard error)
 # MAE: average absolute error in EUR, more robust to expensive listings
 # R2: share of the price variability in the test set explained by the model
