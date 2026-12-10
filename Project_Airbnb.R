@@ -100,11 +100,11 @@ df_clean <- df_clean %>%
 # 8. Parse bathrooms_text into numeric bathrooms & binary bath_shared
 df_clean <- df_clean %>%
   mutate(
-    bath_text   = str_to_lower(bathrooms_text),
+    bath_text = str_to_lower(bathrooms_text),
     bath_shared = as.integer(str_detect(bath_text, "shared")),
-    bath_num    = parse_number(bath_text),
-    bath_num    = case_when(
-      is.na(bath_num) & str_detect(bath_text, "half")        ~ 0.5,  # "Half-bath", "Shared half-bath"
+    bath_num = parse_number(bath_text),
+    bath_num = case_when(
+      is.na(bath_num) & str_detect(bath_text, "half") ~ 0.5,  # "Half-bath", "Shared half-bath"
       is.na(bath_num) & str_detect(bath_text, "no bathroom") ~ 0,    # "No bathroom"
       TRUE ~ bath_num
     )
@@ -154,38 +154,36 @@ test_data  <- df_clean[-index, ]
 # Two kinds of NA:
 #  - Structural: the value does not exist (e.g. rating of a listing with 0 reviews)
 #  - Missing data: the value exists but was not recorded (e.g. number of beds)
-med_rating     <- median(train_data$review_scores_rating, na.rm = TRUE)
+med_rating <- median(train_data$review_scores_rating, na.rm = TRUE)
 med_min_nights <- median(train_data$minimum_nights, na.rm = TRUE)
 med_max_nights <- median(train_data$maximum_nights, na.rm = TRUE)
-med_bedrooms   <- median(train_data$bedrooms, na.rm = TRUE)
-med_beds       <- median(train_data$beds, na.rm = TRUE)
-med_bathrooms  <- median(train_data$bathrooms, na.rm = TRUE)
+med_bedrooms <- median(train_data$bedrooms, na.rm = TRUE)
+med_beds <- median(train_data$beds, na.rm = TRUE)
+med_bathrooms <- median(train_data$bathrooms, na.rm = TRUE)
 
 clean_and_impute <- function(data) {
   data %>%
     mutate(
-      bedrooms                 = pmin(bedrooms, 10),
-      beds                     = pmin(beds, 16),
-      review_scores_rating     = if_else(is.na(review_scores_rating), med_rating, review_scores_rating),
-      minimum_nights           = if_else(is.na(minimum_nights), med_min_nights, minimum_nights),
-      maximum_nights           = if_else(is.na(maximum_nights), med_max_nights, maximum_nights),
-      bedrooms                 = if_else(is.na(bedrooms), med_bedrooms, bedrooms),
-      beds                     = if_else(is.na(beds), med_beds, beds),
-      bathrooms                = if_else(is.na(bathrooms), med_bathrooms, bathrooms),
-      reviews_per_month        = replace_na(reviews_per_month, 0),
+      bedrooms = pmin(bedrooms, 10),
+      beds = pmin(beds, 16),
+      review_scores_rating = if_else(is.na(review_scores_rating), med_rating, review_scores_rating),
+      minimum_nights = if_else(is.na(minimum_nights), med_min_nights, minimum_nights),
+      maximum_nights = if_else(is.na(maximum_nights), med_max_nights, maximum_nights),
+      bedrooms = if_else(is.na(bedrooms), med_bedrooms, bedrooms),
+      beds = if_else(is.na(beds), med_beds, beds),
+      bathrooms = if_else(is.na(bathrooms), med_bathrooms, bathrooms),
+      reviews_per_month = replace_na(reviews_per_month, 0),
       years_since_first_review = replace_na(years_since_first_review, 0),
-      bath_shared              = replace_na(bath_shared, 0L),
-      has_availability         = replace_na(has_availability, 1L),
-      long_stay                = as.integer(minimum_nights >= 30)
+      bath_shared = replace_na(bath_shared, 0L),
+      has_availability = replace_na(has_availability, 1L),
+      long_stay = as.integer(minimum_nights >= 30)
     )
 }
 
 train_data <- clean_and_impute(train_data)
-test_data  <- clean_and_impute(test_data)
+test_data <- clean_and_impute(test_data)
 # Check that no NA is left (both must be 0)
 cat("NAs in train:", sum(is.na(train_data)), "| NAs in test:", sum(is.na(test_data)), "\n")
-
-colSums(is.na(df_clean))[colSums(is.na(df_clean)) > 0]
 
 # PCA (unsupervised) ----------------------------------------------------------
 
@@ -371,7 +369,7 @@ reduced_model <- lm(price ~ . - longitude - host_is_superhost - host_identity_ve
                     - hosts_time_as_host_years - beds, data = train_data)
 
 RSS_complete <- RSS
-RSS_reduced  <- sum(resid(reduced_model)^2)
+RSS_reduced <- sum(resid(reduced_model)^2)
 q <- 5   # number of removed variables
 
 F_model <- ((RSS_reduced - RSS_complete) / q) / (RSS_complete / df)
@@ -407,13 +405,13 @@ plotcp(max_tree)        # CV error vs tree size: decreases, then flattens/increa
 # increases for larger trees (overfitting).
 
 # Tree with minimum cross-validation
-min_idx  <- which.min(cp_table$xerror)
-best_cp_min   <- cp_table$CP[min_idx]
+min_idx <- which.min(cp_table$xerror)
+best_cp_min <- cp_table$CP[min_idx]
 
 # 1-SE rule: smallest tree whose xerror is within 1 standard error of the minimum
 threshold_1se <- cp_table$xerror[min_idx] + cp_table$xstd[min_idx]
-best_idx_1se  <- which(cp_table$xerror <= threshold_1se)[1]
-best_cp_1se   <- cp_table$CP[best_idx_1se]
+best_idx_1se <- which(cp_table$xerror <= threshold_1se)[1]
+best_cp_1se <- cp_table$CP[best_idx_1se]
 
 cp_table[c(best_idx_1se, min_idx), ]   # size (nsplit) and errors of the two selected trees
 # 1-SE tree:       30 splits (31 leaves), xerror 0.583 (CV R-squared ~0.42)
@@ -507,26 +505,26 @@ par(mar = c(5, 4, 4, 2))    # restore default margins
 #         same for a 50 EUR room as for a 600 EUR flat)
 
 eval_metrics <- function(actual, predicted) {
-  rmse   <- sqrt(mean((actual - predicted)^2))
-  mae    <- mean(abs(actual - predicted))
-  r2     <- 1 - sum((actual - predicted)^2) / sum((actual - mean(actual))^2)
+  rmse <- sqrt(mean((actual - predicted)^2))
+  mae <- mean(abs(actual - predicted))
+  r2 <- 1 - sum((actual - predicted)^2) / sum((actual - mean(actual))^2)
   medape <- median(abs(actual - predicted) / actual) * 100
   return(c(RMSE = round(rmse, 2), MAE = round(mae, 2), R2 = round(r2, 4), MedAPE = round(medape, 1)))
 }
 
 # Predictions on the test set
-pred_lm       <- predict(mod, newdata = test_data)
-pred_lm_red   <- predict(reduced_model, newdata = test_data)
+pred_lm <- predict(mod, newdata = test_data)
+pred_lm_red <- predict(reduced_model, newdata = test_data)
 pred_cart_1se <- predict(tree_1se, newdata = test_data)
 pred_cart_min <- predict(tree_min, newdata = test_data)
 pred_rf <- predict(rf_model, data = test_data)$predictions  
 
 comparison_table <- rbind(
-  Linear_Regression         = eval_metrics(test_data$price, pred_lm),
+  Linear_Regression = eval_metrics(test_data$price, pred_lm),
   Linear_Regression_reduced = eval_metrics(test_data$price, pred_lm_red),
-  CART_1SE                  = eval_metrics(test_data$price, pred_cart_1se),
-  CART_Min_Xerror           = eval_metrics(test_data$price, pred_cart_min),
-  Random_Forest             = eval_metrics(test_data$price, pred_rf)
+  CART_1SE = eval_metrics(test_data$price, pred_cart_1se),
+  CART_Min_Xerror = eval_metrics(test_data$price, pred_cart_min),
+  Random_Forest = eval_metrics(test_data$price, pred_rf)
 )
 
 print("Out-of-sample performance comparison (test set):")
@@ -561,14 +559,14 @@ max_tree_log <- rpart(
   control = rpart.control(minsplit = 20, minbucket = 10, cp = 0)
 )
 
-cp_table_log  <- as.data.frame(max_tree_log$cptable)
+cp_table_log <- as.data.frame(max_tree_log$cptable)
 
-min_idx_log   <- which.min(cp_table_log$xerror)
+min_idx_log <- which.min(cp_table_log$xerror)
 best_cp_min_l <- cp_table_log$CP[min_idx_log]
 
-thresh_1se_l  <- cp_table_log$xerror[min_idx_log] + cp_table_log$xstd[min_idx_log]
+thresh_1se_l <- cp_table_log$xerror[min_idx_log] + cp_table_log$xstd[min_idx_log]
 best_idx_1se_l <- which(cp_table_log$xerror <= thresh_1se_l)[1]
-best_cp_1se_l  <- cp_table_log$CP[best_idx_1se_l]
+best_cp_1se_l <- cp_table_log$CP[best_idx_1se_l]
 
 cp_table_log[c(best_idx_1se_l, min_idx_log), ]   # size of the two selected trees
 
@@ -587,18 +585,18 @@ rf_log   # OOB error and R-squared (in log scale)
 # number with the train data. For the RF we use the OOB predictions.
 
 # Correction
-smear_lm       <- mean(exp(residuals(mod_log)))
+smear_lm <- mean(exp(residuals(mod_log)))
 smear_cart_1se <- mean(exp(log(train_data$price) - predict(tree_1se_log, newdata = train_data)))
 smear_cart_min <- mean(exp(log(train_data$price) - predict(tree_min_log, newdata = train_data)))
-smear_rf       <- mean(exp(train_log$log_price - rf_log$predictions))
+smear_rf <- mean(exp(train_log$log_price - rf_log$predictions))
 
 round(c(LM = smear_lm, CART_1SE = smear_cart_1se, CART_min = smear_cart_min, RF = smear_rf), 3)
 
-pred_lm_log_raw   <- exp(predict(mod_log, newdata = test_data))   # without correction
-pred_lm_log       <- pred_lm_log_raw * smear_lm
+pred_lm_log_raw <- exp(predict(mod_log, newdata = test_data))   # without correction
+pred_lm_log <- pred_lm_log_raw * smear_lm
 pred_cart_1se_log <- exp(predict(tree_1se_log, newdata = test_data)) * smear_cart_1se
 pred_cart_min_log <- exp(predict(tree_min_log, newdata = test_data)) * smear_cart_min
-pred_rf_log       <- exp(predict(rf_log, data = test_data)$predictions) * smear_rf
+pred_rf_log <- exp(predict(rf_log, data = test_data)$predictions) * smear_rf
 
 # 5. Out-of-sample comparison (log models evaluated in EUR)
 comparison_table_log <- rbind(
@@ -650,12 +648,12 @@ km_airbnb$totss
 train_data %>%
   mutate(cluster = km_airbnb$cluster) %>%
   group_by(cluster) %>%
-  summarise(n             = n(),
-            pct           = round(n() / nrow(train_data) * 100, 1),
-            median_price  = median(price),
-            mean_guests   = round(mean(accommodates), 1),
-            mean_dist_km  = round(mean(dist_center_km), 1),
-            pct_private   = round(mean(room_type == "Private room") * 100, 1))
+  summarise(n = n(),
+            pct = round(n() / nrow(train_data) * 100, 1),
+            median_price = median(price),
+            mean_guests = round(mean(accommodates), 1),
+            mean_dist_km = round(mean(dist_center_km), 1),
+            pct_private = round(mean(room_type == "Private room") * 100, 1))
 
 # Assign test observations to nearest cluster center
 nearest_center <- function(newdata_mat, centers_mat) {
