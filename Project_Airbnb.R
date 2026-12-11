@@ -682,3 +682,32 @@ nearest_center <- function(newdata_mat, centers_mat) {
 }
 test_clusters <- nearest_center(km_test_x, km_airbnb$centers)
 table(test_clusters)
+
+
+# RANDOM FOREST ERROR BY K-MEANS SEGMENT (TEST SET)  -------------------------------------------------------
+
+# Is the best model equally accurate for all types of listings?
+# Each test listing has its k-means group (assigned to the closest centre) and its
+# Random Forest prediction, so we compute the error separately for each group.
+
+segment_names <- c("1" = "Long stays, professional hosts",   # same order as in the report
+                   "2" = "Large homes",
+                   "3" = "Far from the centre",
+                   "4" = "Small central listings",
+                   "5" = "Very active listings")
+
+error_by_segment <- test_data %>%
+  mutate(cluster  = test_clusters,          # <- your test cluster vector
+         pred_rf  = pred_rf,               # Random Forest in euros (section 18)
+         pred_rfl = pred_rf_log) %>%       # Log Random Forest (section 19)
+  group_by(cluster) %>%
+  summarise(n             = n(),
+            median_price  = median(price),
+            RMSE_RF       = round(sqrt(mean((price - pred_rf)^2)), 1),
+            MedAPE_RF     = round(median(abs(price - pred_rf) / price) * 100, 1),
+            MedAPE_LogRF  = round(median(abs(price - pred_rfl) / price) * 100, 1)) %>%
+  mutate(segment = segment_names[as.character(cluster)]) %>%
+  arrange(MedAPE_LogRF)
+
+error_by_segment
+
