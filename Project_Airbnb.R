@@ -672,7 +672,9 @@ plot(1:10, wss, type = "b", xlab = "Number of clusters (k)", ylab = "Total WSS",
      main = "Elbow method")
 
 km_airbnb <- kmeans(km_train_x, centers = 5, nstart = 25)
-km_airbnb
+#km_airbnb
+km_airbnb$size      # number of listings in each cluster
+km_airbnb$centers   # cluster centres (scaled variables)
 
 # TSS = WSS + BSS
 # - within-cluster variation (we want this small -> homogeneous groups)
