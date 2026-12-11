@@ -35,6 +35,14 @@ cols_text_id <- c("id", "host_id", "listing_url", "scrape_id", "last_scraped", "
                   "host_about", "host_picture_url", "host_location",
                   "calendar_last_scraped", "license")
 
+# Correlations that justify removing redundant variables
+review_cols <- c("review_scores_rating", "review_scores_accuracy", "review_scores_cleanliness",
+                 "review_scores_checkin", "review_scores_communication",
+                 "review_scores_location", "review_scores_value")
+round(cor(df_clean[, review_cols], use = "complete.obs")[, "review_scores_rating"], 2)  # 0.60-0.87
+round(cor(df_clean$host_listings_count, df_clean$calculated_host_listings_count,
+          use = "complete.obs"), 2)     #0.87
+
 # 5.2 Redundant variables: we keep one representative of each group
 cols_redundant <- c(
   "review_scores_accuracy", "review_scores_cleanliness", "review_scores_checkin",
@@ -144,6 +152,10 @@ df_clean <- df_clean %>%
   ) %>%
   select(-dlat, -dlon, -a)
 
+# 11.1 Outliers in bedrooms and beds (justifies the caps applied in section 13)
+sum(df_clean$bedrooms > 10, na.rm = TRUE)   # 8 listings (up to 50 bedrooms)
+sum(df_clean$beds > 16, na.rm = TRUE)       # 20 listings (up to 167 beds)
+
 # 12. Train/Test Split (80/20)
 set.seed(123)
 index <- createDataPartition(df_clean$price, p = 0.80, times = 1, list = FALSE)
@@ -185,7 +197,7 @@ test_data <- clean_and_impute(test_data)
 # Check that no NA is left (both must be 0)
 cat("NAs in train:", sum(is.na(train_data)), "| NAs in test:", sum(is.na(test_data)), "\n")
 
-# PCA (unsupervised) ----------------------------------------------------------
+# 14. PCA (unsupervised) ----------------------------------------------------------
 
 num_vars <- c("accommodates", "bedrooms", "beds", "bathrooms", "n_amenities",
               "minimum_nights", "maximum_nights", "number_of_reviews",
@@ -204,10 +216,10 @@ pca_data <- train_data %>%
 # Correlations between the variables
 round(cor(pca_data[, num_vars]), 2)
 
-# Standardise the variables (different units)
 idx_logprice <- which(names(pca_data) == "log_price")
 idx_roomtype <- which(names(pca_data) == "room_type")
 
+# Standardise the variables (different units)
 pca1 <- PCA(pca_data, scale.unit = TRUE, ncp = 5,
             quanti.sup = idx_logprice, quali.sup = idx_roomtype, graph = FALSE)
 
@@ -228,7 +240,7 @@ dimdesc(pca1, axes = 1:3)
 # Individuals plot coloured by room type
 plot(pca1, choix = "ind", habillage = idx_roomtype, label = "none")
 
-# Model 1: Multiple Linear Regression (OLS) ------------------------------------------------------
+# 15. Model 1: Multiple Linear Regression (OLS) ------------------------------------------------------
 
 # price as a function of all other variables; factors are converted to dummies
 # (base levels: Arganzuela for district, Entire home/apt for room type)
@@ -241,7 +253,7 @@ summary(mod)
 
 # Interpretation in report (keeping all the variables constant)
 
-# Residual diagnostics: check linear regression assumptions
+# 15.1 Residual diagnostics: check linear regression assumptions
 par(mfrow = c(1, 2))
 plot(mod, which = 1)   # Residuals vs Fitted: funnel shape -> heteroscedasticity
 plot(mod, which = 2)   # Normal Q-Q: right tail above the line -> right-skewed residuals
@@ -258,7 +270,7 @@ par(mfrow = c(1, 1))
 # errors) and the non-linear models (CART, Random Forest).
 
 
-# Linear regression by hand (matrix form) and hypothesis tests
+# 15.2 Linear regression by hand (matrix form) and hypothesis tests
 
 # Matrices X, Y and estimation of coefficients
 
@@ -301,7 +313,7 @@ all.equal(as.numeric(b), as.numeric(coef(mod)[validated_cols]), tolerance = 1e-6
 R2      # 0.4157 = Multiple R-squared in summary(mod)
 sigma   # 104.3  = Residual standard error in summary(mod)
 
-# Individual t-tests
+# 15.3 Individual t-tests
 # Hypothesis test
 
 t_values <- b / sb
@@ -321,12 +333,11 @@ t_table
 # Not significant: beds (once accommodates and bedrooms are known), hotel room (few listings,
 #   large standard error), host_is_superhost, host_identity_verified, hosts_time_as_host_years,
 #   longitude, maximum_nights, years_since_first_review.
-# Districts (compared with Arganzuela at the same distance from the centre): Salamanca, Centro,
-#   Retiro and Barajas are significantly more expensive; Usera, Carabanchel, Latina, Moratalaz
-#   and Puente de Vallecas cheaper. Chamberí, Chamartín, Tetuán, Ciudad Lineal, Moncloa, etc.
-#   do not differ significantly from Arganzuela.
+# Districts (compared with Arganzuela at the same distance from the centre): Salamanca, Barajas,
+#   Centro, Retiro, Hortaleza and Villaverde are significantly more expensive; Usera, Puente de
+#   Vallecas, Carabanchel and Latina cheaper. The other districts do not differ significantly.
 
-# Global F-test (complete model vs null model)
+# 15.4 Global F-test (complete model vs null model)
 # H0: all betas (except the intercept) = 0 
 
 # Contrast with F-statistic (complete vs null models)
@@ -340,7 +351,7 @@ F_global > F_crit_global
 
 # TRUE: Reject H0 -> so the complete model is better than the null one
 
-# Linear constraints: C %*% beta = gamma
+# 15.5 Linear constraints: C %*% beta = gamma
 
 # The num of bedrooms and num of beds influence on the price?
 # H_0: beta bedrooms = 0 and beta beds = 0
@@ -362,7 +373,7 @@ F_restriction > qf(0.95, df1 = nrow(C), df2 = df)
 # TRUE: reject H0. bedrooms and beds are jointly significant, but this is driven by bedrooms
 # (individually significant). beds adds no information once accommodates and bedrooms are known.
 
-# Complete vs reduced model (F-test for nested models)
+# 15.6 Complete vs reduced model (F-test for nested models)
 # Test, we remove the 5 variables with |t| < 1 in the complete model:
 # longitude, host_is_superhost, host_identity_verified, hosts_time_as_host_years, beds
 reduced_model <- lm(price ~ . - longitude - host_is_superhost - host_identity_verified
@@ -382,7 +393,7 @@ anova(reduced_model, mod)   # same F, plus p-value
 # simpler, so it is preferred for interpretation.
 
 
-# Model 2: CART (Regression Tree) -------------------------------------------------------------
+# 16. Model 2: CART (Regression Tree) -------------------------------------------------------------
 
 # Grow a large tree (cp = 0: no complexity penalty). minbucket = 10 avoids leaves
 # with 1-2 listings, which would make no sense with ~15,000 observations.
@@ -396,7 +407,7 @@ max_tree <- rpart(
   control = rpart.control(minsplit = 20, minbucket = 10, cp = 0)
 )
 
-# Choose the tree size with cross-validation
+# 16.1 Choose the tree size with cross-validation
 cp_table <- as.data.frame(max_tree$cptable)
 
 nrow(cp_table)          # number of candidate subtrees
@@ -420,11 +431,11 @@ cp_table[c(best_idx_1se, min_idx), ]   # size (nsplit) and errors of the two sel
 # more interpretable. The gap between training error (rel error) and CV error grows
 # with tree size, a sign of overfitting.
 
-# Prune the large tree
+# 16.2 Prune the large tree
 tree_1se <- prune(max_tree, cp = best_cp_1se)
 tree_min <- prune(max_tree, cp = best_cp_min)
 
-# Interpretation
+# 16.3 Interpretation
 
 # Plot only the top of the tree (the full 1-SE tree may be too large to read)
 rpart.plot(prune(max_tree, cp = cp_table$CP[cp_table$nsplit == min(cp_table$nsplit[cp_table$nsplit >= 6])]),
@@ -442,14 +453,14 @@ head(round(tree_1se$variable.importance / sum(tree_1se$variable.importance) * 10
 
 
 
-# Model 3: Random Forest ------------------------------------------------------------------
+# 17. Model 3: Random Forest ------------------------------------------------------------------
 
 # Average of many CART trees.
 # Each tree leaves out ~37% of the listings (out-of-bag, OOB), so
 # the OOB error works as a built-in cross-validation: we use it to tune mtry
 # without using the test set.
 
-# Tune mtry with OOB error (default for regression: number of variables/3)
+# 17.1 Tune mtry with OOB error (default for regression: number of variables/3)
 
 mtry_grid <- c(2, 4, 6, 8, 12, 16)
 oob_results <- data.frame(mtry = mtry_grid, oob_rmse = NA)
@@ -465,7 +476,13 @@ plot(oob_results$mtry, oob_results$oob_rmse, type = "b",
 best_mtry <- oob_results$mtry[which.min(oob_results$oob_rmse)]
 best_mtry
 
-# Check OOB error convergence across number of trees (justifies num.trees = 300)
+# OOB RMSE: 89.6 (mtry=2), 87.5 (4), 87.5 (6), 87.7 (8, default), 87.9 (12), 88.2 (16).
+# mtry = 4 gives the lowest OOB error. mtry = 2 is clearly worse (too few candidate
+# variables per split); from 4 to 16 the error increases slowly (trees become more similar).
+# Differences are small (< 1 EUR between 4 and 16): the forest is robust to mtry except
+# for very low values.
+
+# 17.2 Check OOB error convergence across number of trees (justifies num.trees = 300)
 ntree_size <- c(25, 50, 100, 200, 300, 500)
 ntree_results <- data.frame(num_trees = ntree_size, oob_rmse = NA)
 
@@ -483,13 +500,9 @@ plot(ntree_results$num_trees, ntree_results$oob_rmse, type = "b",
 # The error drops sharply up to 100 trees and stabilizes from 200-300 trees forward (improving by only 
 # 0.12 EUR between 300 and 500), so we will use num.trees = 300.
 
-# OOB RMSE: 89.6 (mtry=2), 87.5 (4), 87.5 (6), 87.7 (8, default), 87.9 (12), 88.2 (16).
-# mtry = 4 gives the lowest OOB error. mtry = 2 is clearly worse (too few candidate
-# variables per split); from 4 to 16 the error increases slowly (trees become more similar).
-# Differences are small (< 1 EUR between 4 and 16): the forest is robust to mtry except
-# for very low values.
 
-# Final forest with the selected mtry
+
+# 17.3 Final forest with the selected mtry
 rf_model <- ranger(price ~ ., data = train_data, num.trees = 300, mtry = best_mtry,
                    importance = "permutation", seed = 123)
 rf_model   # OOB prediction error (MSE) and OOB R-squared
@@ -497,7 +510,7 @@ rf_model   # OOB prediction error (MSE) and OOB R-squared
 # OOB MSE = 7650 (OOB RMSE = 87.5 EUR); OOB R-squared = 0.588
 # (linear regression: R2 0.414 on train; CART: CV R2 ~0.43)
 
-# Variable importance (permutation: increase of the OOB error when the
+# 17.4 Variable importance (permutation: increase of the OOB error when the
 # variable's values are randomly shuffled; the larger, the more important)
 imp <- sort(importance(rf_model), decreasing = TRUE)[1:10]
 par(mar = c(4, 14, 2, 1))   # wider left margin for variable names
@@ -513,10 +526,9 @@ par(mar = c(5, 4, 4, 2))    # restore default margins
 
 
 
-# Out-of-sample evaluation on the test set ----------------------------------------------
+# 18. Out-of-sample evaluation on the test set ----------------------------------------------
 
-# The test set is only used for the final evaluation (here and in the log models section), it is never used to train or adapt any model
-
+# The test set is only used to evaluate the models (sections 18, 19 and 21); it is never used to train or tune any model
 # RMSE: typical error in EUR, penalises large errors (comparable with the residual standard error)
 # MAE: average absolute error in EUR, more robust to expensive listings
 # R2: share of the price variability in the test set explained by the model
@@ -550,13 +562,20 @@ print("Out-of-sample performance comparison (test set):")
 print(comparison_table)
 
 
-# LOG-TRANSFORMED MODELS: log(price) ~ . ------------------------------------------------
+# 19. LOG-TRANSFORMED MODELS: log(price) ~ . ------------------------------------------------
 
 # The price is very skewed. In the linear model the errors were bigger for expensive listings, and some predictions were negative.
 
-# 1. Log-Linear Regression
+# 19.1 Log-Linear Regression
 mod_log <- lm(log(price) ~ ., data = train_data)
 summary(mod_log)
+
+# Effect of each variable on the price in %: (exp(beta) - 1) * 100
+coef_log <- summary(mod_log)$coefficients
+effects_log <- data.frame(
+  effect_pct  = round((exp(coef_log[, "Estimate"]) - 1) * 100, 1),
+  significant = coef_log[, "Pr(>|t|)"] < 0.05)
+effects_log[order(-abs(effects_log$effect_pct)), ]
 
 par(mfrow = c(1, 2))
 plot(mod_log, which = 1)   # Residuals vs Fitted
@@ -569,7 +588,7 @@ par(mfrow = c(1, 1))
 # The log model fits the assumptions much better.
 # Note: its R2 (0.586) is for log(price), so it can not be compared with the R2 in EUR (0.414).
 
-# 2. Log-CART (grow max tree on log(price) and prune via 10-fold CV)
+# 19.2 Log-CART (grow max tree on log(price) and prune via 10-fold CV)
 set.seed(123)
 max_tree_log <- rpart(
   log(price) ~ .,
@@ -592,14 +611,14 @@ cp_table_log[c(best_idx_1se_l, min_idx_log), ]   # size of the two selected tree
 tree_1se_log <- prune(max_tree_log, cp = best_cp_1se_l)
 tree_min_log <- prune(max_tree_log, cp = best_cp_min_l)
 
-# 3. Log-Random Forest
+# 19.3 Log-Random Forest
 train_log <- train_data %>% mutate(log_price = log(price)) %>% select(-price)
 rf_log <- ranger(log_price ~ ., data = train_log, num.trees = 300,
                  mtry = best_mtry, seed = 123)
 rf_log   # OOB error and R-squared (in log scale)
 
 
-# From log to EUR. If we only use exp(), the predictions are too low.
+# 19.4 From log to EUR. If we only use exp(), the predictions are too low.
 # So we multiply them by a correction number. We calculate this
 # number with the train data. For the RF we use the OOB predictions.
 
@@ -617,7 +636,7 @@ pred_cart_1se_log <- exp(predict(tree_1se_log, newdata = test_data)) * smear_car
 pred_cart_min_log <- exp(predict(tree_min_log, newdata = test_data)) * smear_cart_min
 pred_rf_log <- exp(predict(rf_log, data = test_data)$predictions) * smear_rf
 
-# 5. Out-of-sample comparison (log models evaluated in EUR)
+# 19.5 Out-of-sample comparison (log models evaluated in EUR)
 comparison_table_log <- rbind(
   Log_Linear_no_smearing = eval_metrics(test_data$price, pred_lm_log_raw),
   Log_Linear_Regression  = eval_metrics(test_data$price, pred_lm_log),
@@ -632,7 +651,7 @@ print(final_table)
 
 
 
-# KMEANS --------------------------------------------------------------------------
+# 20. KMEANS --------------------------------------------------------------------------
 
 km_cols <- c("accommodates", "bedrooms", "beds", "bathrooms",
              "n_amenities", "dist_center_km", "minimum_nights",
@@ -684,7 +703,7 @@ test_clusters <- nearest_center(km_test_x, km_airbnb$centers)
 table(test_clusters)
 
 
-# RANDOM FOREST ERROR BY K-MEANS SEGMENT (TEST SET)  -------------------------------------------------------
+# 21. RANDOM FOREST ERROR BY K-MEANS SEGMENT (TEST SET)  -------------------------------------------------------
 
 # Is the best model equally accurate for all types of listings?
 # Each test listing has its k-means group (assigned to the closest centre) and its
@@ -697,7 +716,7 @@ segment_names <- c("1" = "Long stays, professional hosts",   # same order as in 
                    "5" = "Very active listings")
 
 error_by_segment <- test_data %>%
-  mutate(cluster  = test_clusters,          # <- your test cluster vector
+  mutate(cluster  = test_clusters,          # k-means group of each test listing
          pred_rf  = pred_rf,               # Random Forest in euros (section 18)
          pred_rfl = pred_rf_log) %>%       # Log Random Forest (section 19)
   group_by(cluster) %>%
